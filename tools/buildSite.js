@@ -24,6 +24,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import crypto from 'crypto';
 import zlib from 'zlib';
+import { execFileSync } from 'child_process';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -149,35 +150,116 @@ function buildPage(entry, placeholders) {
 }
 
 // ----- Sitemap generation -----
+const SITE_URL = 'https://deftio.github.io/quikdown';
+
+// Date of the last commit touching a file, falling back to today
+function lastModified(relPath) {
+    try {
+        const d = execFileSync('git', ['log', '-1', '--format=%cs', '--', relPath],
+            { cwd: root, encoding: 'utf-8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+        if (d) return d;
+    } catch { /* not a git checkout */ }
+    return new Date().toISOString().split('T')[0];
+}
+
+// Built pages (dated by their template) plus the hand-written example pages.
+// Pages marked noindex are left out.
+function sitemapEntries(builtPages) {
+    const entries = builtPages.map(p => ({
+        loc: '/' + p.output.replace(/index\.html$/, ''),
+        source: path.join('pages', 'templates', p.template),
+    }));
+    const exDir = path.join(root, 'pages', 'examples');
+    for (const f of fs.readdirSync(exDir).sort()) {
+        if (!f.endsWith('.html') || f === 'index.html') continue;
+        const html = fs.readFileSync(path.join(exDir, f), 'utf-8');
+        if (/<meta name="robots" content="[^"]*noindex/.test(html)) continue;
+        entries.push({ loc: `/pages/examples/${f}`, source: `pages/examples/${f}` });
+    }
+    return entries;
+}
+
+// Written to pages/ and to the repo root. GitHub Pages serves the repo
+// root, so /quikdown/sitemap.xml is the address crawlers try first.
 function buildSitemap(builtPages) {
-    const baseUrl = 'https://deftio.github.io/quikdown';
-    const today = new Date().toISOString().split('T')[0];
-    const urls = builtPages.map(p => {
-        let urlPath = '/' + p.output.replace(/index\.html$/, '');
-        if (urlPath === '/') urlPath = '/';
-        return `  <url>
-    <loc>${baseUrl}${urlPath}</loc>
-    <lastmod>${today}</lastmod>
-  </url>`;
-    }).join('\n');
+    const urls = sitemapEntries(builtPages).map(e => `  <url>
+    <loc>${SITE_URL}${e.loc}</loc>
+    <lastmod>${lastModified(e.source)}</lastmod>
+  </url>`).join('\n');
     const xml = `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
 ${urls}
 </urlset>
 `;
-    fs.writeFileSync(path.join(root, 'pages', 'sitemap.xml'), xml);
-    console.log('  ✓ pages/sitemap.xml');
+    for (const dir of ['pages', '.']) {
+        fs.writeFileSync(path.join(root, dir, 'sitemap.xml'), xml);
+    }
+    console.log(`  ✓ sitemap.xml + pages/sitemap.xml (${urls.split('<url>').length - 1} urls)`);
 }
 
 // ----- Robots.txt -----
+// Crawlers only read robots.txt at the domain root (deftio.github.io), so
+// these copies are informational; submit the sitemap in Search Console.
 function buildRobots() {
     const txt = `User-agent: *
 Allow: /
 
-Sitemap: https://deftio.github.io/quikdown/pages/sitemap.xml
+Sitemap: ${SITE_URL}/sitemap.xml
 `;
-    fs.writeFileSync(path.join(root, 'pages', 'robots.txt'), txt);
-    console.log('  ✓ pages/robots.txt');
+    for (const dir of ['pages', '.']) {
+        fs.writeFileSync(path.join(root, dir, 'robots.txt'), txt);
+    }
+    console.log('  ✓ robots.txt + pages/robots.txt');
+}
+
+// ----- Redirects from pre-pages/ URLs -----
+// The site moved under pages/. The old addresses stay live (GitHub Pages
+// serves the repo root), so each becomes a small page that points search
+// engines at the new URL (canonical + meta refresh, which Google treats as
+// a permanent redirect) and forwards visitors, keeping ?query and #hash.
+const REDIRECTS = {
+    'index.html':                  '/pages/',
+    'qde.html':                    '/pages/edit/',
+    'index-old.html':              '/pages/docs/',
+    'edit/index.html':             '/pages/edit/',
+    'docs/index.html':             '/pages/docs/',
+    'examples/index.html':         '/pages/examples/',
+    'downloads/index.html':        '/pages/downloads/',
+    'frameworks/index.html':       '/pages/frameworks/',
+};
+// Old copies of the example pages under examples/ (the rest of examples/
+// is dev and Playwright pages, which stay as they are)
+for (const f of fs.readdirSync(path.join(root, 'pages', 'examples'))) {
+    if (f.endsWith('.html') && f !== 'index.html' && fs.existsSync(path.join(root, 'examples', f))) {
+        REDIRECTS[`examples/${f}`] = `/pages/examples/${f}`;
+    }
+}
+
+function buildRedirects() {
+    for (const [from, to] of Object.entries(REDIRECTS)) {
+        const url = SITE_URL + to;
+        // Visitors are sent to a relative path, so a local server stays local;
+        // the canonical is absolute for search engines.
+        let rel = path.posix.relative(path.posix.dirname(from), to.slice(1)) || '.';
+        if (to.endsWith('/')) rel += '/';
+        const html = `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Moved — quikdown</title>
+  <link rel="canonical" href="${url}">
+  <meta http-equiv="refresh" content="0; url=${rel}">
+  <script>location.replace(${JSON.stringify(rel)} + location.search + location.hash);</script>
+</head>
+<body>
+  <p>This page has moved to <a href="${rel}">${url}</a>.</p>
+</body>
+</html>
+`;
+        fs.mkdirSync(path.dirname(path.join(root, from)), { recursive: true });
+        fs.writeFileSync(path.join(root, from), html);
+    }
+    console.log(`  ✓ ${Object.keys(REDIRECTS).length} redirects from old URLs`);
 }
 
 // ----- version.json artifact -----
@@ -260,6 +342,7 @@ function main() {
     if (built.length > 0) {
         buildSitemap(built);
         buildRobots();
+        buildRedirects();
         buildVersionJson(placeholders);
         buildDownloadsJson();
     }
