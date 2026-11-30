@@ -153,7 +153,7 @@ The version of quikdown.
 #### Example
 
 ```javascript
-console.log(quikdown.version); // "1.3.4"
+console.log(quikdown.version); // "1.3.5"
 ```
 
 ## Fence Plugin API

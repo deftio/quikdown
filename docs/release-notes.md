@@ -8,7 +8,9 @@
 - An HTML block that starts with `<!--` (with `allow_unsafe_html`) now also ends at `--!>`, as in browsers.
 
 ### Process
-- CodeQL is now run locally before a release (`npm run codeql`), on the whole source rather than only the lines a pull request changes. The pull-request scan for v1.3.4 reported no findings; the full scan on `main` after the merge found the two above.
+- CodeQL is now run locally before a release (`npm run codeql`, also run by `npm run release`), on the whole source rather than only the lines a pull request changes. The pull-request scan for v1.3.4 reported no findings; the full scan on `main` after the merge found the two above.
+- The CodeQL version used in CI is pinned (`.github/workflows/codeql.yml`) and the local check requires the same version, so a CodeQL update cannot add findings after a release.
+- Reviewed CodeQL findings are listed with their reasons in `.github/codeql/accepted-findings.json`.
 
 ### Credits
 - Diagnosis, fixes and tests by Claude Code (Anthropic).

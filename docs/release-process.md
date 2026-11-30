@@ -41,7 +41,7 @@ The script (`tools/release.sh`) will:
 
 The CodeQL check on a pull request only reports findings on the lines the PR changes. The full scan runs on `main` after the merge, so a finding can first appear after a release has shipped (this happened with v1.3.4). `npm run codeql` (`tools/codeqlLocal.cjs`) runs the full scan locally with the same config and query suites as `.github/workflows/codeql.yml`.
 
-- Needs the CodeQL CLI on `PATH`, or `CODEQL=/path/to/codeql`. Use the version CI uses (shown in the CodeQL job log).
+- Needs the CodeQL CLI on `PATH`, or `CODEQL=/path/to/codeql`. CI pins its CodeQL bundle in `.github/workflows/codeql.yml` (`tools:`), and the script stops if the local CLI is a different version, so both run the same queries. It prints a note when a newer CodeQL exists; to upgrade, change the pin and install the same version locally, then run `npm run codeql`.
 - Output goes to `tmp/codeql/` (git-ignored).
 - Findings that were reviewed and dismissed on GitHub are listed in `.github/codeql/accepted-findings.json`, matched by rule, file and source line. A new finding fails the run: fix it, or, after review, add it there and dismiss the alert on GitHub with the same reason.
 

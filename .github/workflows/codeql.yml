@@ -27,9 +27,13 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v6
 
+      # CodeQL is pinned so CI runs the same queries as `npm run codeql`
+      # (tools/codeqlLocal.cjs checks the local CLI against this version).
+      # To upgrade, change the version here and install the same CLI locally.
       - name: Initialize CodeQL
         uses: github/codeql-action/init@v4
         with:
+          tools: https://github.com/github/codeql-action/releases/download/codeql-bundle-v2.27.5/codeql-bundle-linux64.tar.zst
           languages: ${{ matrix.language }}
           build-mode: none
           config-file: ./.github/codeql/codeql-config.yml

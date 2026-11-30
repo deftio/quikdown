@@ -57,6 +57,23 @@ try {
     process.exit(2);
 }
 
+// CI pins its CodeQL bundle in the workflow; the local CLI must match it,
+// or the two can run different queries.
+const workflow = fs.readFileSync(path.join(ROOT, '.github', 'workflows', 'codeql.yml'), 'utf8');
+const pinned = (workflow.match(/codeql-bundle-v(\d+\.\d+\.\d+)\//) || [])[1];
+if (!pinned) {
+    console.error('Could not find the pinned CodeQL bundle version in .github/workflows/codeql.yml.');
+    process.exit(2);
+}
+if (version !== pinned) {
+    console.error(`Local CodeQL is ${version}, but CI is pinned to ${pinned}. Install CodeQL ${pinned} (or update the pin in codeql.yml).`);
+    process.exit(2);
+}
+try {
+    const latest = execFileSync('gh', ['api', 'repos/github/codeql-action/releases/latest', '--jq', '.tag_name'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim().replace('codeql-bundle-v', '');
+    if (latest && latest !== pinned) console.log(`Note: CodeQL ${latest} is available; CI and this check stay on ${pinned} until you update the pin.`);
+} catch { /* offline or gh missing: the pin still holds */ }
+
 fs.mkdirSync(OUT, { recursive: true });
 const accepted = JSON.parse(fs.readFileSync(ACCEPTED, 'utf8')).accepted;
 const lineCache = {};
