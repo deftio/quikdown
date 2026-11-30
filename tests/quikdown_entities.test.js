@@ -128,6 +128,30 @@ describe('whitelisted tags inside link and image values cannot break out of the 
         }
     });
 
+    // Before 1.3.5 a comment passed through whole up to "-->", but a
+    // browser ends it earlier at "--!>", "<!-->" or "<!--->", so the
+    // rest ran as HTML even with only <b> whitelisted.
+    test.each([
+        'text <!-- x --!><img src=x onerror=alert(1)> -->',
+        '<!-- x --!>\n<img src=x onerror=alert(1)>\n-->',
+        '<!--><img src=x onerror=alert(1)>-->',
+        '<!---><img src=x onerror=alert(1)>-->',
+        '<!-- a --!> <img src=x onerror=alert(1)> <!-- b -->',
+    ])('a comment that a browser ends early stays text: %s', (md) => {
+        for (const render of [quikdown, quikdown_bd]) {
+            for (const opts of [{ allow_unsafe_html: ['b'] }, SAFE]) {
+                const html = render(md, opts);
+                expect(handlers(html)).toEqual([]);
+                if (!opts.allow_unsafe_html.includes('img')) expect(elements(html).filter(t => t === 'img')).toEqual([]);
+            }
+        }
+    });
+
+    test('well-formed comments still pass through in whitelist mode', () => {
+        expect(quikdown('<!-- note --><b>x</b>', SAFE)).toBe('<!-- note --><b>x</b>');
+        expect(quikdown('a <!----> b', SAFE)).toBe('<p>a <!----> b</p>');
+    });
+
     test('alt text is plain text', () => {
         expect(parse(quikdown('![<b>bold</b> logo](l.png)', SAFE)).querySelector('img').getAttribute('alt')).toBe('bold logo');
     });

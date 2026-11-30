@@ -1,0 +1,26 @@
+{
+  "_comment": "CodeQL findings reviewed and accepted. tools/codeqlLocal.cjs fails on any finding not listed here. An entry matches on rule, file and the trimmed source line, so it survives line-number shifts but not a change to the line itself. Each entry mirrors an alert dismissed on GitHub.",
+  "accepted": [
+    {
+      "rule": "js/xss-through-dom",
+      "path": "src/quikdown_edit.js",
+      "code": "this.previewPanel.innerHTML = this._html;",
+      "alert": 55,
+      "reason": "Editor preview inserts quikdown output, which is the sanitized HTML the parser produces by design. The parser is the sanitization boundary."
+    },
+    {
+      "rule": "js/xss-through-dom",
+      "path": "src/quikdown_edit.js",
+      "code": "scratch.innerHTML = this._renderMarkdown(md.slice(0, a) + MARK_START + md.slice(a, b) + MARK_END + md.slice(b));",
+      "alert": 56,
+      "reason": "Same as #55: the scratch element receives quikdown output (the parser is the sanitization boundary) and is never attached to the document."
+    },
+    {
+      "rule": "js/xss-through-dom",
+      "path": "src/quikdown_edit_copy.js",
+      "code": "const body = new DOMParser().parseFromString('<body>' + (purify ? purify.sanitize(source) : source), 'text/html').body;",
+      "alert": 129,
+      "reason": "sanitizeHtmlFragment() parses the html fence source with DOMParser (inert document), runs DOMPurify when loaded, and strips unsafe elements, on* handlers, srcdoc and unsafe URLs before adoption. CodeQL does not model this custom sanitizer."
+    }
+  ]
+}

@@ -63,6 +63,11 @@ fi
 
 # --- run quality gates -------------------------------------------------------
 
+# CodeQL on the whole tree, as CI scans main after the merge. The PR scan
+# on GitHub only looks at changed lines and missed two findings in v1.3.4.
+info "=== Running CodeQL locally (npm run codeql) ==="
+npm run codeql || die "CodeQL found new issues. Fix them, or after review add them to .github/codeql/accepted-findings.json."
+
 info "=== Running build (core + standalone offline editor) ==="
 npm run build:all || die "Build failed. Fix errors before releasing."
 echo ""

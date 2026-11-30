@@ -1,6 +1,6 @@
 {
   "name": "quikdown",
-  "version": "1.3.4",
+  "version": "1.3.5",
   "description": "Small, safe, bidirectional Markdown parser and editor with streaming, undo/redo, rich fences, MCP tools, and a standalone airgapped build. Zero runtime deps. Browser and Node.js.",
   "author": "deftio (https://github.com/deftio)",
   "license": "BSD-2-Clause",
@@ -200,6 +200,7 @@
     "verify:release": "node tools/verifyPackage.cjs --release && node tools/checkStandalone.cjs",
     "build:airgap": "node tools/buildAirgapZip.cjs",
     "sizes": "node tools/printSizes.cjs",
+    "codeql": "node tools/codeqlLocal.cjs",
     "clean": "node tools/clean.cjs",
     "prepare": "husky",
     "build:coverage": "rollup -c rollup.config.coverage.js",
