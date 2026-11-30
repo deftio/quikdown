@@ -2,15 +2,13 @@
 
 ## Overview
 
-The QuikDown lexer implementation (`quikdown-lex`) is an experimental alternative parser that uses a hand-coded state machine approach instead of regular expressions. While the primary regex-based implementation remains the recommended version, the lexer provides an interesting alternative architecture that may become the foundation for future versions.
+The QuikDown lexer implementation (`quikdown-lex`) is an experimental alternative parser that uses a hand-coded state machine approach instead of regular expressions. It was written when the main parser was still a multi-pass regex pipeline, so "regex version" below means that earlier parser. Since v1.2.8 the main parser uses line scanning instead; see [Architecture](architecture.md).
 
-**Current Status:** Experimental - passes some tests but is a little larger and 4-8% slower than the regex version.
-
-NOT SUPPORTED
+**Current Status:** Not supported. The lexer was an experiment: it passed some tests but was a little larger and 4-8% slower than the regex version. It is no longer built or shipped; its source is kept in `dev/exp-lexer/`.
 
 ## Installation and Usage
 
-The lexer implementation is built separately from the main distribution:
+The commands and paths in this section are from when the lexer was built. `npm run build:lex` and the `dist/quikdown-lex.*` files no longer exist.
 
 ```bash
 # Build the lexer implementation
@@ -33,12 +31,12 @@ const quikdown = require('quikdown/dist/quikdown-lex.cjs');
 <script src="quikdown/dist/quikdown-lex.umd.min.js"></script>
 ```
 
-The API is identical to the main implementation:
+The API matched the main implementation of the time, plus a lexer-only `class_prefix` option:
 
 ```javascript
 const html = quikdown(markdownText, {
   inline_styles: false,
-  class_prefix: 'quikdown-',
+  class_prefix: 'quikdown-',  // lexer only; the main parser has no such option
   allow_unsafe_urls: false,
   fence_plugin: null
 });
@@ -301,6 +299,6 @@ If you're interested in improving the lexer implementation:
 
 ## Conclusion
 
-The lexer implementation represents a different architectural approach to markdown parsing. While currently experimental and slightly slower, it provides a solid foundation for future development and demonstrates that QuikDown's test suite and API can support multiple implementation strategies.
+The lexer implementation is a different architectural approach to markdown parsing. It was experimental and slightly slower, and it showed that QuikDown's test suite and API can support more than one implementation.
 
 For production use, continue using the main regex-based implementation. The lexer is available for experimentation and evaluation by developers interested in alternative parsing strategies.

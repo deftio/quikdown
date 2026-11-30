@@ -54,6 +54,8 @@ const myPlugin = {
 };
 ```
 
+`toMarkdown()` calls `reverse` only when it is given the plugin, so pass the same plugin you rendered with: `quikdown_bd.toMarkdown(html, { fence_plugin: myPlugin })`. If `reverse` returns `null`, throws, or returns no `content`, the fence is rebuilt from its `data-qd-source` attribute.
+
 ## Simple Examples
 
 ### Hello World Plugin
@@ -422,9 +424,9 @@ describe('myPlugin', () => {
   });
   
   test('handles errors gracefully', () => {
+    expect(() => myPlugin.render('invalid{{content', 'mylang')).not.toThrow();
     const result = myPlugin.render('invalid{{content', 'mylang');
     expect(result).toContain('error');
-    expect(result).not.toThrow();
   });
 });
 ```

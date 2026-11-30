@@ -521,10 +521,12 @@ import quikdown from 'quikdown';
 
 export default function handler(req, res) {
   if (req.method === 'POST') {
-    const { markdown, options = {} } = req.body;
+    // Fix the options on the server: a client-supplied options object
+    // could turn on allow_unsafe_html or allow_unsafe_urls
+    const { markdown } = req.body;
     
     try {
-      const html = quikdown(markdown, options);
+      const html = quikdown(markdown);
       res.status(200).json({ html });
     } catch (error) {
       res.status(400).json({ error: error.message });
@@ -657,7 +659,10 @@ const options: QuikdownOptions = {
 };
 
 const html: string = quikdown(markdown, options);
-const backToMarkdown: string = quikdown_bd.toMarkdown(html);
+
+// Round trip needs the data-qd attributes that quikdown_bd adds
+const bdHtml: string = quikdown_bd(markdown, options);
+const backToMarkdown: string = quikdown_bd.toMarkdown(bdHtml);
 ```
 
 ## Performance Tips

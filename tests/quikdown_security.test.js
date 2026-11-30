@@ -234,9 +234,13 @@ describe('URL sanitizer normalises like a browser', () => {
         expect(html).toContain('href="#"');
     });
 
-    test('entity-escaped scheme in a markdown link stays a harmless literal', () => {
-        // Phase 2 escapes '&', so the browser sees the text "&#106;avascript:"
-        expect(quikdown('[x](&#106;avascript:alert(1))')).toContain('href="&amp;#106;avascript:alert(1)"');
+    test('entity-escaped scheme in a markdown link is decoded and blocked', () => {
+        // References are kept (decode_entities), so the browser would read
+        // "javascript:"; the sanitizer decodes before checking
+        expect(quikdown('[x](&#106;avascript:alert(1))')).toContain('href="#"');
+        expect(quikdown('[x](javascript&colon;alert(1))')).toContain('href="#"');
+        // with decode_entities: false the '&' is escaped and the text stays literal
+        expect(quikdown('[x](&#106;avascript:alert(1))', { decode_entities: false })).toContain('href="&amp;#106;avascript:alert(1)"');
     });
 
     test('decoded "&" cannot start a second reference', () => {

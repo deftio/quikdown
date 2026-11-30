@@ -1,6 +1,6 @@
 /**
  * quikdown - Lightweight Markdown Parser
- * @version 1.3.3
+ * @version 1.3.4
  * @license BSD-2-Clause
  * @copyright DeftIO 2025
  */
@@ -187,7 +187,7 @@ function sanitizeUrl(url, allowUnsafe = false) {
 // ────────────────────────────────────────────────────────────────────
 
 /** Build-time version stamp (injected by tools/updateVersion) */
-const quikdownVersion = '1.3.3';
+const quikdownVersion = '1.3.4';
 
 /** CSS class prefix used for all generated elements */
 const CLASS_PREFIX = 'quikdown-';
@@ -198,6 +198,7 @@ const PLACEHOLDER_IC = '§IC';   // inline code spans
 const PLACEHOLDER_HT = '§HT';  // safe HTML tags (limited mode)
 const PLACEHOLDER_BE = '§BE';  // backslash escapes
 const PLACEHOLDER_NL = '§NL§'; // newlines inside indented code (restored in Phase 4)
+const PLACEHOLDER_HB = '§HB';  // raw HTML blocks (allow_unsafe_html modes)
 
 /** Attributes whose values need URL sanitization */
 const URL_ATTRIBUTES = { href:1, src:1, action:1, formaction:1, "xlink:href":1 };
@@ -301,27 +302,35 @@ function createGetAttr(inline_styles, styles) {
  */
 function parseLinkDestination(raw) {
     if (raw === undefined || raw === null || raw === '') return { url: '', title: null };
-
-    const dblQuote = raw.match(/^(.*)\s+(?:"([^"]*)"|&quot;([^&]*?)&quot;)\s*$/);
-    if (dblQuote) {
-        return { url: dblQuote[1].replace(/\s+$/, ''), title: dblQuote[2] ?? dblQuote[3] };
+    const text = raw.trim();
+    let url = raw;          // untrimmed unless a title is split off (as before)
+    let title = null;
+    // Optional title at the end: "…", '…' (escaped as &quot; / &#39; by
+    // Phase 2, raw with allow_unsafe_html: true), after whitespace.  The
+    // title may contain anything but its own quote, '&' included.
+    for (const q of ['"', '&quot;', "'", '&#39;']) {
+        if (text.length <= q.length * 2 || !text.endsWith(q)) continue;
+        const body = text.slice(0, -q.length);
+        const open = body.lastIndexOf(q);
+        if (open > 0 && /\s/.test(body[open - 1])) {
+            url = body.slice(0, open).trimEnd();
+            title = body.slice(open + q.length);
+            break;
+        }
     }
-
-    const sglQuote = raw.match(/^(.*)\s+(?:'([^']*)'|&#39;([^&]*?)&#39;)\s*$/);
-    if (sglQuote) {
-        return { url: sglQuote[1].replace(/\s+$/, ''), title: sglQuote[2] ?? sglQuote[3] };
-    }
-
-    if (raw.startsWith('&lt;') && raw.endsWith('&gt;')) {
-        return { url: raw.slice(4, -4), title: null };
-    }
-
-    return { url: raw, title: null };
+    // <url> form (escaped as &lt;url&gt;)
+    if (url.startsWith('&lt;') && url.endsWith('&gt;')) url = url.slice(4, -4);
+    return { url, title };
 }
 
 /** Build a URL-safe slug from heading text (inline markdown stripped). */
 function headingSlug(text) {
     return text
+        // Use the visible text: link and image text, not the URL
+        .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
+        // The text has been HTML-escaped; an escaped character is
+        // punctuation, not the letters of its entity ("amp", "quot", "39")
+        .replace(/&(?:#\d+|#x[0-9a-f]+|[a-z][a-z0-9]*);/gi, '')
         .replace(/[*_`~]/g, '')
         .trim()
         .toLowerCase()
@@ -530,6 +539,139 @@ function isListContinuation(line) {
     return true;
 }
 
+// ────────────────────────────────────────────────────────────────
+//  Paragraph balancing (final pass of Phase 3)
+// ────────────────────────────────────────────────────────────────
+// Paragraph wrapping works on the whole document at once ('<p>' + text
+// + '</p>', blank lines → '</p><p>') and then removes the <p> around
+// block elements.  When a block was followed directly by a line of text
+// that started with a tag (a heading, then badge links on the next line)
+// this left a stray </p>, and `# A\ntext\n## B` left a <p> open.
+//
+// This pass walks the top level once: a block element closes any open
+// paragraph, a </p> with nothing open is dropped, loose text or inline
+// tags at the top level are wrapped in <p>, and a paragraph with no
+// content is not emitted.  Output that is already balanced is unchanged.
+// Code and HTML-block placeholders count as blocks.
+
+const PARA_BLOCKS = new Set(['h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'blockquote', 'ul', 'ol', 'table', 'pre', 'hr', 'div', 'section']);
+
+function balanceParagraphs(html) {
+    const parts = html.split(/(<\/?[a-zA-Z][^>]*>|§(?:CB|HB)\d+§)/);
+    const out = [];
+    let depth = 0;          // nesting inside top-level block elements
+    let inP = false;        // a paragraph is open (logically)
+    let pendingOpen = null; // its opening tag, held until content arrives
+    const closeP = () => {
+        if (inP && !pendingOpen) out.push('</p>');
+        inP = false;
+        pendingOpen = null;
+    };
+    const content = (tok) => {
+        if (!inP) { inP = true; pendingOpen = '<p>'; }
+        if (pendingOpen) { out.push(pendingOpen); pendingOpen = null; }
+        out.push(tok);
+    };
+    for (let i = 0; i < parts.length; i++) {
+        const tok = parts[i];
+        if (!tok) continue;
+        if (i % 2 === 0) {                        // text
+            if (depth === 0 && tok.trim()) content(tok);
+            else out.push(tok);
+            continue;
+        }
+        if (tok[0] === '§') {                     // code / HTML block placeholder
+            if (depth === 0) closeP();
+            out.push(tok);
+            continue;
+        }
+        const close = tok[1] === '/';
+        const name = tok.slice(close ? 2 : 1).match(/^[a-zA-Z][a-zA-Z0-9]*/)[0].toLowerCase();
+        if (depth === 0 && name === 'p') {
+            closeP();
+            if (!close) { inP = true; pendingOpen = tok; }
+            continue;
+        }
+        if (PARA_BLOCKS.has(name)) {
+            if (depth === 0) closeP();
+            out.push(tok);
+            if (close) depth = Math.max(0, depth - 1);
+            else if (name !== 'hr') depth++;
+            continue;
+        }
+        if (depth === 0) content(tok);              // inline tag at top level
+        else out.push(tok);
+    }
+    closeP();
+    return out.join('');
+}
+
+// ────────────────────────────────────────────────────────────────
+//  HTML blocks (only when allow_unsafe_html is true or a whitelist)
+// ────────────────────────────────────────────────────────────────
+// CommonMark treats a line that starts with a block-level tag as the
+// start of an HTML block, which runs to the next blank line and is not
+// wrapped in <p> or parsed for block structure.  Without this, a README
+// header such as <p align="center">…</p> became <p><p …>…</p></p>, a
+// 4-space-indented line inside it became a code block, and a blank line
+// inside <details> split it into two paragraphs.
+//
+// Supported start conditions (CommonMark §4.6), at column 0:
+//   raw    <pre, <script, <style, <textarea … until the closing tag   (type 1)
+//          <!-- … until -->                                           (type 2)
+//   block  <tag or </tag for a block-level tag … until a blank line   (type 6)
+//          a line holding only one complete tag, after a blank line   (type 7)
+// Inline markdown still applies inside "block" blocks (as it always has
+// in quikdown, e.g. <div>**bold**</div>); "raw" blocks are left as-is.
+// In whitelist mode only whitelisted tags are still real tags here —
+// everything else was escaped in Phase 2 — so only they can start a block.
+
+const HTML_BLOCK_TAGS = new Set(('address article aside base basefont blockquote body caption center col colgroup dd details dialog dir div dl dt fieldset figcaption figure footer form frame frameset h1 h2 h3 h4 h5 h6 head header hr html iframe legend li link main menu menuitem nav noframes ol optgroup option p param search section summary table tbody td tfoot th thead title tr track ul').split(' '));
+
+const RAW_BLOCK_END = { pre: /<\/pre>/i, script: /<\/script>/i, style: /<\/style>/i, textarea: /<\/textarea>/i };
+
+/** Return how an HTML block starting on this line ends, or null if none starts. */
+function htmlBlockStart(line, afterBlank) {
+    const raw = line.match(/^<(pre|script|style|textarea)(?=[\s>]|$)/i);
+    if (raw) return RAW_BLOCK_END[raw[1].toLowerCase()];
+    if (line.startsWith('<!--')) return /-->/;
+    const tag = line.match(/^<\/?([a-zA-Z][a-zA-Z0-9-]*)(?=[\s/>]|$)/);
+    if (tag && HTML_BLOCK_TAGS.has(tag[1].toLowerCase())) return 'blank';
+    // eslint-disable-next-line security/detect-unsafe-regex -- linear: [^<>]* cannot overlap the surrounding literals
+    if (afterBlank && /^(?:<[a-zA-Z][a-zA-Z0-9-]*(?:\s[^<>]*)?\/?>|<\/[a-zA-Z][a-zA-Z0-9-]*\s*>)\s*$/.test(line)) return 'blank';
+    return null;
+}
+
+/**
+ * Replace each HTML block with a §HB<n>§ line, set off by blank lines so
+ * the paragraph pass treats it as its own block.  Returns the new text;
+ * the block sources are pushed onto `blocks` as { html, raw }.
+ */
+function extractHtmlBlocks(text, blocks) {
+    const lines = text.split('\n');
+    const out = [];
+    let afterBlank = true;
+    for (let i = 0; i < lines.length; i++) {
+        const end = htmlBlockStart(lines[i], afterBlank);
+        if (!end) {
+            out.push(lines[i]);
+            afterBlank = lines[i].trim() === '';
+            continue;
+        }
+        const start = i;
+        if (end === 'blank') {
+            while (i + 1 < lines.length && lines[i + 1].trim() !== '') i++;
+        } else {
+            while (i < lines.length - 1 && !end.test(lines[i])) i++;
+        }
+        if (out.length && out[out.length - 1].trim() !== '') out.push('');
+        out.push(`${PLACEHOLDER_HB}${blocks.length}§`, '');
+        blocks.push({ html: lines.slice(start, i + 1).join('\n'), raw: end !== 'blank' });
+        afterBlank = true;
+    }
+    return out.join('\n');
+}
+
 /**
  * processIndentedCodeBlocks — line walker for 4-space / tab indented code
  *
@@ -610,7 +752,7 @@ function quikdown(markdown, options = {}) {
     }
 
     // ── Unpack options ──
-    const { fence_plugin, inline_styles = false, bidirectional = false, lazy_linefeeds = false, allow_unsafe_html = false, heading_ids = false, reference_links = false, footnotes = false } = options;
+    const { fence_plugin, inline_styles = false, bidirectional = false, lazy_linefeeds = false, allow_unsafe_html = false, heading_ids = false, reference_links = false, footnotes = false, decode_entities = true } = options;
     const styles = QUIKDOWN_STYLES;
     const getAttr = createGetAttr(inline_styles, styles);
     const headingSlugCounts = new Map();
@@ -621,6 +763,26 @@ function quikdown(markdown, options = {}) {
     function escapeHtml(text) {
         return text.replace(/[&<>"']/g, m => ESC_MAP[m]);
     }
+
+    /**
+     * Escape markdown text.  With decode_entities (the default), an '&'
+     * that starts a character reference (&amp; &copy; &#169; &#xA9;) is
+     * left alone so the browser shows the character, as in CommonMark.
+     * References only ever decode to text, never to markup, so this does
+     * not let HTML through; URLs are still checked after decoding.
+     */
+    function escapeText(text) {
+        if (!decode_entities) return escapeHtml(text);
+        return text.replace(/&(?!#\d{1,7};|#[xX][0-9a-fA-F]{1,6};|[A-Za-z][A-Za-z0-9]{1,31};)|[<>"']/g, m => ESC_MAP[m]);
+    }
+
+    // For values taken from text that is already escaped (Phase 2) and put
+    // into an attribute: escape only what can still end the attribute.
+    // Escaping '&' again would show "&amp;" ("&amp;amp;").  Whitelisted
+    // tags are real tags by then, so plain-text attributes drop them and
+    // URLs have their quotes and brackets escaped.
+    const attrText = (s) => s.replace(/<[^>]*>/g, '').replace(/"/g, '&quot;');
+    const attrUrl = (s) => s.replace(/[<>"]/g, m => ESC_MAP[m]);
 
     /**
      * Bidirectional marker helper.
@@ -741,7 +903,7 @@ function quikdown(markdown, options = {}) {
     // after code extraction (so \* inside code blocks and inline code
     // is already protected) and before HTML escaping.
 
-    html = html.replace(/\\([\\*_{}[\]()#+\-.!~|<>])/g, (match, char) => {
+    html = html.replace(/\\([\\*_{}[\]()#+\-.!~|<>&])/g, (match, char) => {
         const placeholder = `${PLACEHOLDER_BE}${backslashEscapes.length}§`;
         backslashEscapes.push(escapeHtml(char));
         return placeholder;
@@ -867,7 +1029,7 @@ function quikdown(markdown, options = {}) {
     // For whitelist mode, escaping still runs (only `true` bypasses it).
 
     if (allow_unsafe_html !== true) {
-        html = escapeHtml(html);
+        html = escapeText(html);
     }
 
     // Restore safe HTML tag placeholders after escaping
@@ -895,6 +1057,14 @@ function quikdown(markdown, options = {}) {
     //
     // Total: 4 structured passes instead of 10+ regex passes.
 
+    // ── Step -1: HTML blocks ──
+    // Set raw HTML blocks aside so the block passes below (indented code,
+    // tables, headings, lists, paragraphs) leave them alone.
+    const htmlBlocks = [];
+    if (allow_unsafe_html === true || htmlAllow) {
+        html = extractHtmlBlocks(html, htmlBlocks);
+    }
+
     // ── Step 0: Indented code blocks ──
     html = processIndentedCodeBlocks(html, getAttr, dataQd);
 
@@ -906,12 +1076,23 @@ function quikdown(markdown, options = {}) {
     // ── Step 2: Headings, HR, Blockquotes ──
     // These are simple line-level constructs.  We scan each line once
     // and replace matching lines with their HTML representation.
-    html = scanLineBlocks(html, getAttr, dataQd, heading_ids, headingSlugCounts, escapeHtml);
+    // Heading slugs use the text of inline code and backslash escapes,
+    // not their internal placeholders (`npm i` → "npm-i", not "ic0")
+    const slugText = (t) => t
+        .replace(new RegExp(`${PLACEHOLDER_IC}(\\d+)§`, 'g'), (_, i) => inlineCodes[i])
+        .replace(new RegExp(`${PLACEHOLDER_BE}(\\d+)§`, 'g'), (_, i) => backslashEscapes[i]);
+    html = scanLineBlocks(html, getAttr, dataQd, heading_ids, headingSlugCounts, escapeHtml, slugText);
 
     // ── Step 3: Lists ──
     // Lists need indent-level tracking across lines, so they get their
     // own line-walker.
     html = processLists(html, getAttr, inline_styles, bidirectional);
+
+    // Put HTML blocks back (between markers) for inline formatting, except
+    // raw ones (<pre>, <script>, comments …), which stay untouched.
+    if (htmlBlocks.length) {
+        html = html.replace(/§HB(\d+)§/g, (m, i) => htmlBlocks[i].raw ? m : `§HS${i}§${htmlBlocks[i].html}§HE§`);
+    }
 
     // ── Step 4: Inline formatting ──
     // Apply bold, italic, strikethrough, images, links, and autolinks
@@ -930,14 +1111,14 @@ function quikdown(markdown, options = {}) {
         if (options.allow_images === false) return `[${alt || 'image'}](${dest})`;
         const { url, title } = parseLinkDestination(dest);
         const sanitizedSrc = sanitizeUrl(url, options.allow_unsafe_urls);
-        const titleAttr = title ? ` title="${escapeHtml(title)}"` : '';
+        const titleAttr = title ? ` title="${attrText(title)}"` : '';
         /* istanbul ignore next - bd-only branch */
-        const altAttr = bidirectional && alt ? ` data-qd-alt="${escapeHtml(alt)}"` : '';
+        const altAttr = bidirectional && alt ? ` data-qd-alt="${attrText(alt)}"` : '';
         /* istanbul ignore next - bd-only branch */
-        const srcAttr = bidirectional ? ` data-qd-src="${escapeHtml(url)}"` : '';
+        const srcAttr = bidirectional ? ` data-qd-src="${attrUrl(url)}"` : '';
         /* istanbul ignore next - bd-only branch */
-        const titleQd = bidirectional && title ? ` data-qd-title="${escapeHtml(title)}"` : '';
-        return `<img${getAttr('img')} src="${sanitizedSrc}" alt="${alt}"${titleAttr}${altAttr}${srcAttr}${titleQd}${dataQd('!')}>`;
+        const titleQd = bidirectional && title ? ` data-qd-title="${attrText(title)}"` : '';
+        return `<img${getAttr('img')} src="${attrUrl(sanitizedSrc)}" alt="${attrText(alt)}"${titleAttr}${altAttr}${srcAttr}${titleQd}${dataQd('!')}>`;
     });
 
     // Links
@@ -947,12 +1128,12 @@ function quikdown(markdown, options = {}) {
         const sanitizedHref = sanitizeUrl(url, options.allow_unsafe_urls);
         const isExternal = /^https?:\/\//i.test(sanitizedHref);
         const rel = isExternal ? ' rel="noopener noreferrer"' : '';
-        const titleAttr = title ? ` title="${escapeHtml(title)}"` : '';
+        const titleAttr = title ? ` title="${attrText(title)}"` : '';
         /* istanbul ignore next - bd-only branch */
-        const textAttr = bidirectional ? ` data-qd-text="${escapeHtml(text)}"` : '';
+        const textAttr = bidirectional ? ` data-qd-text="${attrText(text)}"` : '';
         /* istanbul ignore next - bd-only branch */
-        const titleQd = bidirectional && title ? ` data-qd-title="${escapeHtml(title)}"` : '';
-        return `<a${getAttr('a')} href="${sanitizedHref}"${rel}${titleAttr}${textAttr}${titleQd}${dataQd('[')}>${text}</a>`;
+        const titleQd = bidirectional && title ? ` data-qd-title="${attrText(title)}"` : '';
+        return `<a${getAttr('a')} href="${attrUrl(sanitizedHref)}"${rel}${titleAttr}${textAttr}${titleQd}${dataQd('[')}>${text}</a>`;
     });
 
     // Autolinks — bare https?:// URLs become clickable <a> tags
@@ -972,7 +1153,7 @@ function quikdown(markdown, options = {}) {
             const sanitizedHref = sanitizeUrl(def.url, options.allow_unsafe_urls);
             const isExternal = /^https?:\/\//i.test(sanitizedHref);
             const rel = isExternal ? ' rel="noopener noreferrer"' : '';
-            const titleAttr = def.title ? ` title="${escapeHtml(def.title)}"` : '';
+            const titleAttr = def.title ? ` title="${escapeText(def.title)}"` : '';
             /* istanbul ignore next - bd-only branch */
             const refAttr = bidirectional ? ` data-qd-ref="${escapeHtml(id)}"` : '';
             // When sanitizing changed the URL, keep the original for the
@@ -981,7 +1162,7 @@ function quikdown(markdown, options = {}) {
             const refUrlAttr = bidirectional && sanitizedHref !== def.url ? ` data-qd-ref-url="${escapeHtml(def.url)}"` : '';
             // Definitions are collected before HTML escaping, so the URL is
             // escaped here: a quote in it must not end the href attribute.
-            return `<a${getAttr('a')} href="${escapeHtml(sanitizedHref)}"${rel}${titleAttr}${refAttr}${refUrlAttr}${dataQd('[ref')}>${displayText}</a>`;
+            return `<a${getAttr('a')} href="${escapeText(sanitizedHref)}"${rel}${titleAttr}${refAttr}${refUrlAttr}${dataQd('[ref')}>${displayText}</a>`;
         }
 
         // Full reference: [text][id]  and collapsed: [text][]
@@ -1037,6 +1218,14 @@ function quikdown(markdown, options = {}) {
 
     // Restore protected tags
     html = html.replace(/%%T(\d+)%%/g, (_, i) => savedTags[i]);
+
+    // Set HTML blocks aside again so paragraph wrapping and line breaks skip them
+    if (htmlBlocks.length) {
+        html = html.replace(/§HS(\d+)§([\s\S]*?)§HE§/g, (_, i, block) => {
+            htmlBlocks[i].html = block;
+            return `${PLACEHOLDER_HB}${i}§`;
+        });
+    }
 
     // ── Step 5: Line breaks + paragraph wrapping ──
 
@@ -1121,6 +1310,14 @@ function quikdown(markdown, options = {}) {
     // When a block element is followed by a newline and then text, open a <p>.
     html = html.replace(/(<\/(?:h[1-6]|blockquote|div|section|ul|ol|table|pre|hr)>)\n([^<])/g, '$1\n<p>$2');
 
+    // A code-block or HTML-block placeholder that ended up alone in a <p>
+    // (e.g. a fence straight after a heading) is a block, not a paragraph.
+    html = html.replace(new RegExp(`<p>\\s*((?:${PLACEHOLDER_CB}|${PLACEHOLDER_HB})\\d+§)\\s*</p>`, 'g'), '$1');
+    html = balanceParagraphs(html);
+    if (htmlBlocks.length) {
+        html = html.replace(/§HB(\d+)§/g, (_, i) => htmlBlocks[i].html);
+    }
+
     // ── Footnotes section ──
     // Only rendered if footnotes were actually referenced in the document.
     if (footnotes && fnOrder.length > 0) {
@@ -1132,7 +1329,7 @@ function quikdown(markdown, options = {}) {
         for (const id of fnOrder) {
             const rawText = fnDefs.get(id) || '';
             // Escape HTML in footnote text, then apply inline formatting
-            let fnHtml = allow_unsafe_html === true ? rawText : escapeHtml(rawText);
+            let fnHtml = allow_unsafe_html === true ? rawText : escapeText(rawText);
             for (const [pattern, tag] of BASE_INLINE_PATTERNS) {
                 fnHtml = fnHtml.replace(pattern, `<${tag}${getAttr(tag)}>$1</${tag}>`);
             }
@@ -1231,7 +1428,7 @@ function quikdown(markdown, options = {}) {
  * @param {Function} escapeHtmlFn Escape helper for id attributes
  * @returns {string}         Text with block-level elements rendered
  */
-function scanLineBlocks(text, getAttr, dataQd, headingIds, slugCounts, escapeHtmlFn) {
+function scanLineBlocks(text, getAttr, dataQd, headingIds, slugCounts, escapeHtmlFn, slugText) {
     const lines = text.split('\n');
     const result = [];
     let i = 0;
@@ -1260,7 +1457,7 @@ function scanLineBlocks(text, getAttr, dataQd, headingIds, slugCounts, escapeHtm
             const tag = 'h' + hashCount;
             let idAttr = '';
             if (headingIds) {
-                const slug = uniqueSlug(headingSlug(content), slugCounts);
+                const slug = uniqueSlug(headingSlug(slugText(content)), slugCounts);
                 idAttr = ` id="${escapeHtmlFn(slug)}"`;
             }
             result.push(`<${tag}${getAttr(tag)}${idAttr}${dataQd('#'.repeat(hashCount))}>${content}</${tag}>`);

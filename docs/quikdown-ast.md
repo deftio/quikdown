@@ -113,6 +113,10 @@ const html = quikdown_ast_html('# Hello');
 
 **Options:**
 - `inline_styles` (boolean, default: false) - Use inline styles instead of CSS classes
+- `decode_entities` (boolean, default: true) - Show character references in text (`&amp;`, `&copy;`, `&#169;`) as the character. `false` shows them literally. Same as the `quikdown()` option.
+- `allow_unsafe_urls` (boolean, default: false) - Keep `javascript:` and other unsafe URLs in links and images
+
+`quikdown_ast_html` has no `allow_unsafe_html` option: HTML in the input is always escaped, and raw HTML blocks are not recognized.
 
 ## AST Node Types
 
@@ -164,6 +168,18 @@ const html = quikdown_ast_html('# Hello');
 ```javascript
 {
   type: 'blockquote',
+  children: [/* block nodes */]
+}
+```
+
+#### Alert
+
+A blockquote whose first line is `[!NOTE]`, `[!TIP]`, `[!IMPORTANT]`, `[!WARNING]` or `[!CAUTION]`:
+
+```javascript
+{
+  type: 'alert',
+  alertType: 'note',  // 'note', 'tip', 'important', 'warning' or 'caution'
   children: [/* block nodes */]
 }
 ```
@@ -260,6 +276,7 @@ const html = quikdown_ast_html('# Hello');
 {
   type: 'link',
   url: 'https://example.com',
+  title: 'Example',  // only present when the link has a title
   children: [/* inline nodes */]
 }
 ```
@@ -270,7 +287,8 @@ const html = quikdown_ast_html('# Hello');
 {
   type: 'image',
   url: 'image.png',
-  alt: 'Alt text'
+  alt: 'Alt text',
+  title: 'Caption'  // only present when the image has a title
 }
 ```
 
@@ -356,7 +374,7 @@ const html = quikdown_ast_html(transformed);
 TypeScript definitions are included:
 
 ```typescript
-import quikdown_ast, { ASTNode, DocumentNode } from 'quikdown/ast';
+import quikdown_ast, { ASTNode, ASTDocument } from 'quikdown/ast';
 
-const ast: DocumentNode = quikdown_ast('# Hello');
+const ast: ASTDocument = quikdown_ast('# Hello');
 ```

@@ -1247,14 +1247,21 @@ class QuikdownEditor {
     }
 
     /**
+     * The parser's allow_unsafe_html for this editor's allowUnsafeHTML:
+     * false → false, true → true, 'limited' → SAFE_HTML_TAGS.
+     * @private
+     */
+    _parserHtmlOption() {
+        const htmlMode = this.options.allowUnsafeHTML;
+        return htmlMode === 'limited' ? SAFE_HTML_TAGS : htmlMode;
+    }
+
+    /**
      * Render markdown to HTML with this editor's options.
      * @private
      */
     _renderMarkdown(markdown) {
-        // Translate editor's allowUnsafeHTML to parser's allow_unsafe_html:
-        //   false → false,  true → true,  'limited' → quikdown_bd.SAFE_HTML_TAGS
-        const htmlMode = this.options.allowUnsafeHTML;
-        const allowHtml = htmlMode === 'limited' ? SAFE_HTML_TAGS : htmlMode;
+        const allowHtml = this._parserHtmlOption();
 
         return quikdown_bd(markdown, {
             fence_plugin: this.createFencePlugin(),
@@ -1367,7 +1374,8 @@ class QuikdownEditor {
 
         this._html = this.previewPanel.innerHTML;
         const newMarkdown = quikdown_bd.toMarkdown(clonedPanel, {
-            fence_plugin: this.createFencePlugin()
+            fence_plugin: this.createFencePlugin(),
+            allow_unsafe_html: this._parserHtmlOption()
         });
 
         // Push previous state to undo stack (now that we know the new markdown)
@@ -3129,7 +3137,7 @@ class QuikdownEditor {
         };
         mark(clone, locate);
         this.preprocessSpecialElements(clone);
-        return quikdown_bd.toMarkdown(clone, { fence_plugin: this.createFencePlugin() });
+        return quikdown_bd.toMarkdown(clone, { fence_plugin: this.createFencePlugin(), allow_unsafe_html: this._parserHtmlOption() });
     }
 
     /**

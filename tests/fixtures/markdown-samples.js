@@ -859,8 +859,8 @@ Final paragraph.`,
         {
             name: 'HTML entities in text',
             markdown: '&amp; &lt; &gt; already escaped',
-            shouldContain: ['&amp;amp;'],
-            notes: 'Already-escaped entities get double-escaped'
+            shouldContain: ['<p>&amp; &lt; &gt; already escaped</p>'],
+            notes: 'Character references are kept (decode_entities, default true), so the browser shows & < >'
         },
         {
             name: 'multiple blank lines',

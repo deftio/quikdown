@@ -4,7 +4,7 @@
 
 quikdown is designed with these core principles:
 
-1. **Small & Fast** - Optimized for size (~14.7KB minified) and performance
+1. **Small & Fast** - Optimized for size (~21 KB minified, 8 KB gzipped) and performance
 2. **Secure by Default** - All HTML is escaped unless explicitly trusted
 3. **Zero Dependencies** - No external libraries required
 4. **Extensible** - Plugin system for custom rendering
@@ -20,7 +20,8 @@ combined with per-block inline formatting. The overall pipeline is:
 ```
 Input Markdown
     ↓
-Phase 1: Extract & Protect (Code blocks, inline code → §CB§ / §IC§ placeholders)
+Phase 1: Extract & Protect (Code blocks, inline code → §CB§ / §IC§ placeholders;
+         backslash escapes → §BE§; reference/footnote definitions collected)
     ↓
 Phase 1.5: Safe HTML Extraction (whitelist mode only — §HT§ placeholders)
     ↓
@@ -29,13 +30,15 @@ Phase 2: Escape HTML (XSS protection)
 Phase 2.5: Restore §HT§ placeholders (whitelist mode only)
     ↓
 Phase 3: Block Scanning + Inline Formatting + Paragraph Wrapping
+    ├── HTML blocks set aside (allow_unsafe_html true or whitelist only — §HB§)
+    ├── Indented code blocks (line walker)
     ├── 3a: Table detection (line walker — multi-line lookahead)
     ├── 3b: Line scanner (headings, HR, blockquotes — single pass)
     ├── 3c: List detection (line walker — indent tracking)
     ├── 3d: Inline formatting (bold, italic, links, autolinks, images)
     └── 3e: Paragraph wrapping + lazy linefeeds
     ↓
-Phase 4: Restore Protected Content (§CB§ → <pre>, §IC§ → <code>)
+Phase 4: Restore Protected Content (§CB§ → <pre>, §IC§ → <code>, §BE§ → character)
     ↓
 Output HTML
 ```
@@ -87,8 +90,8 @@ Restore:   <b>bold</b> &lt;script&gt;alert(1)&lt;/script&gt;
 | Value | Behavior |
 |-------|----------|
 | `false` (default) | All HTML escaped — Phase 1.5 skipped |
-| `true` | Phase 2 escaping skipped entirely — all HTML passes through (trusted pipelines only) |
-| `string[]` or `object` | Phase 1.5 extracts + sanitizes whitelisted tags; Phase 2 escapes the rest |
+| `true` | Phase 2 escaping skipped entirely — all HTML passes through, and block-level tags start HTML blocks (trusted pipelines only) |
+| `string[]` or `object` | Phase 1.5 extracts + sanitizes whitelisted tags; Phase 2 escapes the rest; whitelisted block-level tags start HTML blocks |
 
 **Note:** `style` attributes pass through on whitelisted tags. See [Security Guide](security.md) for mitigation guidance.
 
@@ -97,15 +100,27 @@ Restore:   <b>bold</b> &lt;script&gt;alert(1)&lt;/script&gt;
 All remaining content is HTML-escaped to prevent XSS attacks:
 - `<` → `&lt;`
 - `>` → `&gt;`
-- `&` → `&amp;`
+- `&` → `&amp;` (except an `&` that starts a character reference such as `&amp;`, `&copy;` or `&#169;`, which is left for the browser to decode; see below)
 - `"` → `&quot;`
 - `'` → `&#39;`
 
 This is done BEFORE markdown processing, ensuring no user input can inject HTML tags.
 
+With `decode_entities: true` (the default), character references show as the character, as in CommonMark. A reference only ever decodes to text, never to markup (`&lt;script&gt;` shows the text `<script>`), and URLs are checked after decoding. With `decode_entities: false`, every `&` is escaped and references show literally. Code spans and code blocks always show references literally.
+
 ### Phase 3: Block Scanning + Inline + Paragraphs
 
-This is the core of the lexer rewrite. Four line-walkers process the text:
+This is the core of the lexer rewrite. When `allow_unsafe_html` is `true` or a
+whitelist, **HTML blocks** are set aside first (`extractHtmlBlocks`): a line that
+starts at column 0 with a block-level tag (`<p`, `<div`, `<details`, `</div`, …),
+or a line holding only one complete tag after a blank line, begins a block that
+runs to the next blank line. `<pre>`, `<script>`, `<style>`, `<textarea>` and
+`<!-- -->` run to their closing marker instead and are left raw. Blocks are not
+wrapped in `<p>` and are not read as headings, lists, tables or indented code;
+inline markdown still applies on the lines of a non-raw block. In whitelist mode
+only whitelisted tags can start a block. The default mode has no HTML blocks.
+
+Four line-walkers then process the text:
 
 0. **Indented code walker** (`processIndentedCodeBlocks`) — turns runs of
    4-space / tab indented lines into `<pre><code>`. An indented line directly
@@ -130,19 +145,22 @@ images, links, autolinks, bold/italic/strikethrough.
 
 Finally, **paragraph wrapping** converts double newlines to `</p><p>` breaks,
 wraps the result in `<p>…</p>`, and removes spurious `<p>` tags around block
-elements. Lazy linefeeds mode converts single `\n` to `<br>` while preserving
+elements. A final pass (`balanceParagraphs`) closes and opens paragraphs around
+block elements so no `<p>` is left unbalanced, and HTML blocks are put back
+after it. Lazy linefeeds mode converts single `\n` to `<br>` while preserving
 block boundaries.
 
 ### Phase 4: Restore Protected Content
 
 Replace placeholders with rendered HTML: `§CB0§` → `<pre><code>…</code></pre>`
-(or fence-plugin output), `§IC0§` → `<code>…</code>`.
+(or fence-plugin output), `§IC0§` → `<code>…</code>`, and `§BE0§` → the escaped
+character.
 
 ## Key Design Decisions
 
 ### Why Line Scanning Instead of Full AST?
 
-1. **Size** — No separate tokenizer/AST/renderer layers (~14.7 KB minified)
+1. **Size** — No separate tokenizer/AST/renderer layers (~21 KB minified)
 2. **Speed** — Each line is classified once; inline formatting per-block
 3. **Simplicity** — Easy to add a new block type (add a branch in the scanner)
 4. **Good enough** — Handles 95%+ of real-world markdown used in chat/LLM output
@@ -155,9 +173,9 @@ This pattern ensures:
 3. Markdown syntax inside code is preserved
 4. Processing order is predictable
 
-### Why No HTML Passthrough?
+### Why No HTML Passthrough by Default?
 
-By default, all HTML is escaped for security. However, trusted HTML can be rendered using the fence plugin system:
+By default, all HTML is escaped for security. For trusted input, `allow_unsafe_html: true` passes HTML through, and a whitelist (`allow_unsafe_html: ['b', 'div']`) lets only the named tags through with their attributes sanitized (see Phase 1.5). Trusted HTML can also be rendered per block using the fence plugin system:
 
 ```javascript
 // Controlled HTML rendering via fence blocks
@@ -200,7 +218,7 @@ These trade-offs are acceptable for the target use case (chat messages, LLM outp
 
 - **ES6 features used**: Template literals, arrow functions, const/let
 - **No polyfills needed** for modern browsers (2017+)
-- **Regex compatibility**: Avoided lookbehind for older Safari
+- **Regex compatibility**: Inline emphasis and reference-link patterns use lookbehind (`(?<!…)`), which needs Safari 16.4+
 
 ## Extensibility Points
 
@@ -273,9 +291,8 @@ See [Security Guide](security.md) for the full static analysis status table.
 ### Not Supported
 
 - Full CommonMark specification
-- HTML blocks (security)
-- Reference-style links (complexity)
-- Footnotes (uncommon in chat)
+- HTML blocks in the default mode (security); they are supported when `allow_unsafe_html` is `true` or a whitelist
+- Reference-style links and footnotes are off by default (`reference_links: true`, `footnotes: true` turn them on)
 - Definition lists (uncommon)
 - Nested blockquotes with different markers
 

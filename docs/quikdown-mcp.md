@@ -2,7 +2,7 @@
 
 The Quikdown MCP (Model Context Protocol) server exposes quikdown's parsing, bidirectional conversion, file I/O, and editor control as tools that any MCP-compatible AI host can call over JSON-RPC 2.0 on stdio.
 
-**Version:** 1.2.22
+**Version:** 1.3.4
 **Protocol:** MCP 2024-11-05
 **Transport:** JSON-RPC 2.0 over stdin/stdout
 **Dependencies:** None beyond quikdown itself
@@ -14,7 +14,7 @@ The server provides **24 tools** organized in three groups:
 | Group | Tools | When available |
 |-------|-------|----------------|
 | **Headless** | 6 | Always — parse markdown, convert HTML, AST/JSON, get stats |
-| **Filesystem** | 5 | When `--root` is set — read/write files in a sandboxed directory |
+| **Filesystem** | 5 | When a sandbox root is set (the CLI's `--root`, default: cwd) — read/write files in a sandboxed directory |
 | **Editor** | 13 | When a host binds a `QuikdownEditor` instance — full buffer control |
 
 The CLI binary (`npx quikdown-mcp`) activates the headless and filesystem groups only (**Path A**). Editor and render tools require **Path B** — a host that runs QuikdownEditor in a **browser** and binds the instance to MCP. See [Path A vs Path B](#path-a-vs-path-b) below.
@@ -124,7 +124,7 @@ echo '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":
 Response:
 
 ```json
-{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2024-11-05","serverInfo":{"name":"quikdown-mcp","version":"1.2.17"},"capabilities":{"tools":{},"resources":{}}}}
+{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2024-11-05","serverInfo":{"name":"quikdown-mcp","version":"1.3.4"},"capabilities":{"tools":{},"resources":{}}}}
 ```
 
 ---
@@ -214,10 +214,10 @@ Add to `~/.codeium/windsurf/mcp_config.json`:
 import { createMcpServer } from 'quikdown/mcp';
 
 // Headless only — no file access, no editor
-const mcp = createMcpServer();
+const headless = createMcpServer();
 
 // With filesystem access
-const mcp = createMcpServer({ root: '/path/to/docs' });
+const withFiles = createMcpServer({ root: '/path/to/docs' });
 
 // With editor binding (browser context)
 const mcp = createMcpServer({
@@ -252,6 +252,8 @@ Convert markdown to HTML using the quikdown parser.
 | `options.inline_styles` | boolean | no | Embed CSS directly in elements (default: false) |
 | `options.lazy_linefeeds` | boolean | no | Single newlines become `<br>` (default: false) |
 | `options.allow_unsafe_html` | boolean | no | Skip HTML escaping (default: false) |
+| `options.reference_links` | boolean | no | Enable reference-style links `[text][id]` (default: false) |
+| `options.footnotes` | boolean | no | Enable footnotes `[^id]` (default: false) |
 
 **Example:**
 
@@ -481,14 +483,14 @@ Query it with `resources/read`:
 
 - **Filesystem sandbox:** All file operations are confined to the `--root` directory. Path traversal attempts (e.g., `../`) are rejected before any I/O occurs.
 - **XSS protection:** `markdown_to_html` produces XSS-safe output by default. HTML entities are escaped. `allow_unsafe_html` must be explicitly set.
-- **Regex limits:** `find_regex` and `replace_regex` cap pattern length at 200 characters and match count at 200 to prevent resource exhaustion.
+- **Regex limits:** `find_regex` and `replace_regex` cap pattern length at 200 characters, and `find_regex` returns at most 200 matches, to prevent resource exhaustion.
 - **No network access:** The MCP server makes no outbound network requests. All operations are local.
 
 ---
 
 ## Editor Binding (Path B)
 
-Editor tools (and future `get_rendered` / export tools) require **Path B**: QuikdownEditor running in a **browser**, bound to MCP from a Node host. The binding is not available from `npx quikdown-mcp` alone.
+Editor tools (including `get_rendered` and `write_rendered_to_file`) require **Path B**: QuikdownEditor running in a **browser**, bound to MCP from a Node host. The binding is not available from `npx quikdown-mcp` alone.
 
 Typical pattern inside the doc-host page:
 
@@ -624,7 +626,7 @@ The agent calls `get_stats` (if editor bound) or `markdown_stats` (headless) and
 
 ## Troubleshooting
 
-**"Unknown tool" error:** Check which tool groups are active with `quikdown_info`. Filesystem tools require `--root`, editor tools require a host binding.
+**"Unknown tool" error:** Check which tool groups are active with `quikdown_info`. Filesystem tools require a sandbox root (`--root`, or `root` in `createMcpServer()`), editor tools require a host binding.
 
 **Path traversal rejected:** All filesystem paths must resolve within the `--root` directory. Use relative paths without `..`.
 

@@ -41,6 +41,13 @@ export interface QuikdownOptions {
     reference_links?: boolean;
     /** Enable footnotes ([^id] markers and [^id]: definitions). Default: false. */
     footnotes?: boolean;
+    /**
+     * Character references in the markdown (`&amp;`, `&copy;`, `&#169;`) show as
+     * the character, as in CommonMark. Set to `false` to show them literally
+     * (`&amp;` displays as "&amp;"). References never produce markup either way.
+     * Code spans and code blocks always show them literally. Default: true.
+     */
+    decode_entities?: boolean;
 }
 
 /**

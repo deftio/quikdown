@@ -30,7 +30,7 @@ These behaviours are covered by `tests/quikdown_security.test.js` and `tests/qui
 ```javascript
 const markdown = '<script>alert("XSS")</script> Hello **world**';
 const html = quikdown(markdown);
-// Output: &lt;script&gt;alert("XSS")&lt;/script&gt; Hello <strong>world</strong>
+// Output: <p>&lt;script&gt;alert(&quot;XSS&quot;)&lt;/script&gt; Hello <strong class="quikdown-strong">world</strong></p>
 ```
 
 ### 2. No HTML Passthrough
@@ -42,6 +42,8 @@ quikdown does **not** allow raw HTML to pass through by default. This is an inte
 - Eliminates stored XSS vulnerabilities
 - Reduces security audit complexity
 - Makes the parser safe for untrusted input
+
+To let some HTML through, pass a tag list to `allow_unsafe_html` (see [HTML Whitelist Mode](#html-whitelist-mode-allow_unsafe_html)). `allow_unsafe_html: true` passes all HTML through and is only for trusted input.
 
 ### 3. Trusted HTML via Fence Plugins
 
@@ -93,13 +95,13 @@ Regular text with <script>escaped HTML</script>
 
 ### Strategy 3: Server-Side Sanitization
 
-If you need inline HTML, sanitize server-side before parsing:
+If you need arbitrary inline HTML from untrusted input, sanitize it server-side, then parse with HTML passthrough on:
 
 ```javascript
 // Server-side
 const sanitized = DOMPurify.sanitize(userInput);
 const markdown = preprocessToMarkdown(sanitized);
-const html = quikdown(markdown);
+const html = quikdown(markdown, { allow_unsafe_html: true });
 ```
 
 ## XSS Prevention
@@ -109,13 +111,13 @@ const html = quikdown(markdown);
 1. **Script Tag Injection**
    ```markdown
    <script>alert('XSS')</script>
-   <!-- Rendered as: &lt;script&gt;alert('XSS')&lt;/script&gt; -->
+   <!-- Rendered as: &lt;script&gt;alert(&#39;XSS&#39;)&lt;/script&gt; -->
    ```
 
 2. **Event Handler Injection**
    ```markdown
    <img onerror="alert('XSS')" src="x">
-   <!-- Rendered as: &lt;img onerror="alert('XSS')" src="x"&gt; -->
+   <!-- Rendered as: &lt;img onerror=&quot;alert(&#39;XSS&#39;)&quot; src=&quot;x&quot;&gt; -->
    ```
 
 3. **JavaScript URLs**
@@ -139,6 +141,19 @@ quikdown includes built-in URL sanitization via `sanitizeUrl()`. All URLs in lin
 - `data:` URLs are replaced with `#` (except `data:image/*`, which is allowed)
 
 URLs that contain balanced parentheses, such as `https://en.wikipedia.org/wiki/Foo_(bar)` or `javascript:alert(1)`, are read whole before being checked (v1.2.23+).
+
+### Character references
+
+`&amp;`, `&copy;`, `&#169;` and `&#xA9;` in the markdown show as the character (`&`, `©`), as in CommonMark and on GitHub (v1.3.4+). quikdown leaves an `&` that starts something shaped like a reference unescaped, and the browser decodes it. Every other `&` is escaped, so `AT&T` and `a & b` are unaffected, and an unknown name such as `&bogus;` shows as typed.
+
+This does not let HTML through. A browser decodes a reference in text to a character, never to a tag: `&lt;script&gt;` displays the text `<script>`. The one place a reference can change meaning is a URL (`&#106;avascript:` is `javascript:`), and `sanitizeUrl()` decodes references before it checks the scheme, so those URLs are replaced with `#`.
+
+To show references literally:
+
+- in one place: put them in code (`` `&amp;` ``) or escape the ampersand (`\&amp;`);
+- everywhere: pass `decode_entities: false`. References then display as they did before v1.3.4: `&amp;` displays as "&amp;".
+
+`quikdown_bd.toMarkdown()` writes `\&` where text would otherwise read back as a reference. Given the same `allow_unsafe_html` as the render, it also writes `\<` where text would read back as a tag, so text such as `<b>` that came from `&lt;b&gt;` stays text after an edit. The editor passes its HTML mode automatically.
 
 ### Remote images (`allow_images`)
 
@@ -324,8 +339,10 @@ When `allow_unsafe_html` is set to an array of tag names or an object, quikdown 
 
 - Listed tags pass through with their attributes intact
 - All `on*` event handler attributes are stripped
-- URL attributes (`href`, `src`, `action`, `formaction`) are sanitized to block `javascript:`, `vbscript:`, and non-image `data:` URIs
+- URL attributes (`href`, `src`, `action`, `formaction`, `xlink:href`) are sanitized to block `javascript:`, `vbscript:`, and non-image `data:` URIs
 - Non-whitelisted tags are escaped as normal
+
+**HTML blocks (v1.3.4+).** In whitelist mode and with `true`, a line that starts at column 0 with a block-level tag (`<p`, `<div`, `<details`, `<table`, `<h1>`, …, or the closing form) begins an HTML block that runs to the next blank line, as in CommonMark. A line holding only one complete tag (`<picture>`, `<img …>`) does the same after a blank line. Blocks are not wrapped in `<p>`, and their lines are not read as headings, lists or indented code. Inline markdown (`**bold**`, links) still applies on those lines. `<pre>`, `<script>`, `<style>`, `<textarea>` and `<!-- -->` stay raw up to their closing marker. In whitelist mode only whitelisted tags can start a block; everything else was escaped first.
 
 **Note:** `style` attributes pass through on whitelisted tags. If your threat model requires blocking inline styles (e.g., CSS exfiltration or UI redress attacks), strip `style` attributes in a post-processing step or use a dedicated HTML sanitizer like DOMPurify after quikdown.
 
@@ -377,7 +394,7 @@ Planned security improvements:
 quikdown's security model:
 
 1. **Safe by default** - No XSS without explicit opt-in
-2. **Explicit trust** - Trusted HTML requires fence plugins
+2. **Explicit trust** - HTML renders only with an opt-in: a tag whitelist, `allow_unsafe_html: true`, or a fence plugin
 3. **Granular control** - Trust specific blocks, not everything
 4. **Developer responsibility** - Plugins must handle security
 5. **Defense in depth** - Use with CSP and sanitization

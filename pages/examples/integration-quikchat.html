@@ -238,8 +238,8 @@ function renderMessage(markdown) {
 }
 
 // Stream from an LLM. As chunks arrive, accumulate them into the buffer
-// and re-render the bubble. quikdown re-parses on every chunk — this is
-// fast enough that you can't see the re-renders.
+// and re-render the bubble. quikdown re-parses on every chunk; a 4 KB
+// buffer takes about 0.1 ms.
 async function streamFromLLM(prompt, target) {
   const bubble = document.createElement('div');
   bubble.className = 'chat-bubble bot';
@@ -265,7 +265,7 @@ async function streamFromLLM(prompt, target) {
       <div class="ex-pane">
         <h2>Why quikdown for chat</h2>
         <ul>
-          <li><strong>Fast re-renders.</strong> The parser is small enough (9 KB) that you can re-parse the entire buffer on every streamed chunk without performance loss. No diffing, no virtual DOM.</li>
+          <li><strong>Fast re-renders.</strong> The parser is about 21 KB minified (8 KB gzipped), and a 4 KB buffer parses in about 0.1 ms, so you can re-parse the entire buffer on every streamed chunk. No diffing, no virtual DOM.</li>
           <li><strong>XSS-safe by default.</strong> LLM output is untrusted input. quikdown escapes HTML and sanitizes URL schemes (no <code>javascript:</code> links).</li>
           <li><strong>Themable.</strong> Use <code>inline_styles: true</code> for emails or dark-themed chat bubbles where you can't ship a stylesheet. Or use the default class-based output and theme it with CSS variables.</li>
           <li><strong>Fence callbacks.</strong> Want code blocks to use highlight.js or shiki? Pass a <code>fence_plugin</code>. Want diagrams? Pipe <code>mermaid</code> fences through Mermaid.js. Same one-line hook.</li>
@@ -473,7 +473,7 @@ Same plugin handles it. The fence plugin escape-hatch lets you render anything y
 
 | Feature       | Bytes  | Renders to     |
 |:--------------|------:|:---------------|
-| code          |    9 KB| \`<pre><code>\` |
+| code          |  21 KB | \`<pre><code>\` |
 | table         |  +0 KB | \`<table>\`     |
 | mermaid       |   plug-in | inline SVG  |
 | math          |   plug-in | MathJax SVG |

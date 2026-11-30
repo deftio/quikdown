@@ -1,6 +1,6 @@
 /**
  * quikdown_ast_html - AST to HTML Markdown Parser
- * @version 1.3.3
+ * @version 1.3.4
  * @license BSD-2-Clause
  * @copyright DeftIO 2025
  */
@@ -13,7 +13,7 @@
  */
 
 // Version will be injected at build time
-const quikdownVersion$1 = '1.3.3';
+const quikdownVersion$1 = '1.3.4';
 
 // Safety limit to prevent infinite loops in list parsing
 const MAX_LOOP_ITERATIONS = 1000;
@@ -780,7 +780,7 @@ function sanitizeUrl(url, allowUnsafe = false) {
 
 
 // Version will be injected at build time
-const quikdownVersion = '1.3.3';
+const quikdownVersion = '1.3.4';
 
 // Constants
 const CLASS_PREFIX = 'quikdown-';
@@ -828,6 +828,18 @@ const QUIKDOWN_STYLES = {
 function escapeHtml(text) {
     if (!text) return '';
     return String(text).replace(/[&<>"']/g, m => ESC_MAP[m]);
+}
+
+/**
+ * Escape markdown text for HTML.  With decode_entities (default true) an
+ * '&' that starts a character reference (&amp; &copy; &#169;) is kept so
+ * the browser shows the character, matching quikdown().  Code uses
+ * escapeHtml() and keeps references literal.
+ */
+function escapeText(text, options) {
+    if (!text) return '';
+    if (options.decode_entities === false) return escapeHtml(text);
+    return String(text).replace(/&(?!#\d{1,7};|#[xX][0-9a-fA-F]{1,6};|[A-Za-z][A-Za-z0-9]{1,31};)|[<>"']/g, m => ESC_MAP[m]);
 }
 
 /**
@@ -1206,7 +1218,7 @@ function renderNode(node, getAttr, options) {
             return `<hr${getAttr('hr')}>`;
 
         case 'text':
-            return escapeHtml(node.value || '');
+            return escapeText(node.value, options);
 
         case 'strong':
             return `<strong${getAttr('strong')}>${renderChildren(node.children, getAttr, options)}</strong>`;
@@ -1224,14 +1236,14 @@ function renderNode(node, getAttr, options) {
             const sanitizedHref = sanitizeUrl(node.url, options.allow_unsafe_urls);
             const isExternal = /^https?:\/\//i.test(sanitizedHref);
             const rel = isExternal ? ' rel="noopener noreferrer"' : '';
-            const titleAttr = node.title ? ` title="${escapeHtml(node.title)}"` : '';
-            return `<a${getAttr('a')} href="${escapeHtml(sanitizedHref)}"${rel}${titleAttr}>${renderChildren(node.children, getAttr, options)}</a>`;
+            const titleAttr = node.title ? ` title="${escapeText(node.title, options)}"` : '';
+            return `<a${getAttr('a')} href="${escapeText(sanitizedHref, options)}"${rel}${titleAttr}>${renderChildren(node.children, getAttr, options)}</a>`;
         }
 
         case 'image': {
             const sanitizedSrc = sanitizeUrl(node.url, options.allow_unsafe_urls);
-            const titleAttr = node.title ? ` title="${escapeHtml(node.title)}"` : '';
-            return `<img${getAttr('img')} src="${escapeHtml(sanitizedSrc)}" alt="${escapeHtml(node.alt || '')}"${titleAttr}>`;
+            const titleAttr = node.title ? ` title="${escapeText(node.title, options)}"` : '';
+            return `<img${getAttr('img')} src="${escapeText(sanitizedSrc, options)}" alt="${escapeText(node.alt, options)}"${titleAttr}>`;
         }
 
         case 'br':

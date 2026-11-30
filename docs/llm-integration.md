@@ -40,7 +40,7 @@ for await (const chunk of streamFromLLM()) {
 ```
 
 - **XSS-safe by default** — treat LLM output as untrusted.
-- **Re-parse whole buffer** — parser is ~10 KB; fast enough per chunk for typical chat.
+- **Re-parse whole buffer** — parser is ~21 KB minified, and a 4 KB buffer parses in about 0.1 ms.
 
 ### 2. Stream into the editor
 
@@ -128,11 +128,11 @@ const result = mcp.callTool('markdown_to_html', { markdown: '# Hello' });
 
 | Module | Runtime deps | Typical size |
 |--------|----------------|--------------|
-| `quikdown` | Zero | ~14.9 KB min |
-| `quikdown/bd` | Zero | ~19.7 KB min |
-| `quikdown/edit` | Lazy CDN for fences | ~128 KB + on-demand libs |
+| `quikdown` | Zero | ~21 KB min |
+| `quikdown/bd` | Zero | ~27 KB min |
+| `quikdown/edit` | Lazy CDN for fences | ~137 KB + on-demand libs |
 | `quikdown_edit_standalone` | Bundled fences | ~7.6 MB min (~2.1 MB gz) |
-| `quikdown/mcp` | quikdown + quikdown_bd | ~26 KB (JSON-RPC server) |
+| `quikdown/mcp` | quikdown, quikdown_bd, quikdown_ast, quikdown_json; Node `fs`, `path`, `readline` | ~27 KB (JSON-RPC server) |
 
 For **air-gapped** agent UIs, use the [standalone editor](standalone-editor.md) — highlight.js, Mermaid, DOMPurify, Leaflet, Three.js, ABCJS, Vega, Vega-Lite, Vega-Embed, and MathJax bundled.
 
@@ -144,7 +144,7 @@ Full editor API: [quikdown-editor.md](quikdown-editor.md)
 ## Security checklist
 
 - Default parser options for any user/LLM-visible HTML path.
-- Do not set `allow_unsafe_html: true` on untrusted markdown without a whitelist ([security.md](security.md)).
+- Do not set `allow_unsafe_html: true` on untrusted markdown; pass a whitelist of tag names instead ([security.md](security.md)). With `true`, raw HTML blocks and inline tags pass through unescaped.
 - Sanitize or render model **chat replies** with quikdown even when the document canvas uses the editor.
 - Block `javascript:` and non-image `data:` URLs (default).
 

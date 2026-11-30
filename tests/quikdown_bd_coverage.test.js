@@ -688,9 +688,12 @@ describe('quikdown_bd edge cases and full coverage', () => {
   describe('Special Characters and Escaping', () => {
     test('should handle HTML entities in markdown', () => {
       const md = 'Text with &lt;html&gt; and &amp;';
-      const html = quikdown_bd(md);
-      expect(html).toContain('&amp;lt;');
-      expect(html).toContain('&amp;amp;');
+      // References are kept for the browser to decode (decode_entities, default true)
+      expect(quikdown_bd(md)).toBe('<p>Text with &lt;html&gt; and &amp;</p>');
+      // decode_entities: false shows them literally
+      const literal = quikdown_bd(md, { decode_entities: false });
+      expect(literal).toContain('&amp;lt;');
+      expect(literal).toContain('&amp;amp;');
     });
     
     test('should handle special markdown characters', () => {
