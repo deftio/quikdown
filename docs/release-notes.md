@@ -1,6 +1,6 @@
 # Release Notes
 
-## v1.3.4 (unreleased)
+## v1.3.4
 
 ### Security
 - **HTML whitelist mode (`allow_unsafe_html: [...]` or `{...}`, and the editor's `'limited'` HTML mode): a whitelisted tag inside an image's alt text, an image source or a link destination could add an event handler.** These values were written into `alt="…"`, `src="…"` and `href="…"` without escaping their quotes, and by then whitelisted tags had been restored, so `![<b title=" onerror=alert(1) x">y</b>](zz)` produced `<img … alt="<b title=" onerror=alert(1) x">…">` with a working `onerror`. The quotes are now escaped and alt text drops tags. Affects `quikdown`, `quikdown_bd` and the editor in every release with whitelist mode (v1.2.11 to v1.3.3). Default mode and `allow_unsafe_html: true` (trusted input) were not affected.
