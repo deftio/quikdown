@@ -1,5 +1,18 @@
 # Release Notes
 
+## v1.3.5 (unreleased)
+
+### Security
+- **HTML whitelist mode (`allow_unsafe_html: [...]` or `{...}`, and the editor's `'limited'` HTML mode): an HTML comment that a browser ends early let the HTML after it through.** Comments were passed through whole, up to the first `-->`. A browser also ends a comment at `--!>`, and straight away for `<!-->` and `<!--->`, so in `text <!-- x --!><img src=x onerror=alert(1)> -->` the `<img>` ran with its `onerror`, even with only `['b']` whitelisted. A comment is now passed through only when a browser would end it at the same `-->`; the other forms stay text and are escaped. Affects `quikdown`, `quikdown_bd` and the editor from v1.2.11 to v1.3.4. Default mode and `allow_unsafe_html: true` (trusted input) were not affected.
+- Image alt text in whitelist mode now escapes any `<` or `>` left after tags are removed. No exploit is known; CodeQL flagged the pattern.
+- An HTML block that starts with `<!--` (with `allow_unsafe_html`) now also ends at `--!>`, as in browsers.
+
+### Process
+- CodeQL is now run locally before a release (`npm run codeql`), on the whole source rather than only the lines a pull request changes. The pull-request scan for v1.3.4 reported no findings; the full scan on `main` after the merge found the two above.
+
+### Credits
+- Diagnosis, fixes and tests by Claude Code (Anthropic).
+
 ## v1.3.4
 
 ### Security

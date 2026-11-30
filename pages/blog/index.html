@@ -14,7 +14,7 @@
   <meta property="og:type" content="article">
   <meta property="og:site_name" content="quikdown">
   <meta property="og:title" content="Building a Markdown Parser That Does More Than Parse">
-  <meta property="og:description" content="Fences that render diagrams, bidirectional editing, programmatic undo/redo, and a 21.0 KB parser with zero dependencies.">
+  <meta property="og:description" content="Fences that render diagrams, bidirectional editing, programmatic undo/redo, and a 21.1 KB parser with zero dependencies.">
   <meta property="og:url" content="https://deftio.github.io/quikdown/pages/blog/">
   <meta property="og:image" content="https://deftio.github.io/quikdown/pages/assets/og-landing.png">
   <meta property="og:image:width" content="1200">
@@ -22,7 +22,7 @@
 
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="Building a Markdown Parser That Does More Than Parse">
-  <meta name="twitter:description" content="Fences that render diagrams, bidirectional editing, programmatic undo/redo, and a 21.0 KB parser with zero dependencies.">
+  <meta name="twitter:description" content="Fences that render diagrams, bidirectional editing, programmatic undo/redo, and a 21.1 KB parser with zero dependencies.">
   <meta name="twitter:image" content="https://deftio.github.io/quikdown/pages/assets/og-landing.png">
 
   <script type="application/ld+json">
@@ -187,7 +187,7 @@
     <a class="qd-nav-brand" href="../../pages/" aria-label="quikdown home">
       <img class="qd-nav-brand-icon" src="../../pages/assets/logo-nav.svg" alt="" aria-hidden="true">
       <span class="qd-nav-brand-text">quikdown</span>
-      <span class="qd-nav-brand-version">v1.3.4</span>
+      <span class="qd-nav-brand-version">v1.3.5</span>
     </a>
     <button class="qd-nav-toggle" id="qd-nav-toggle" type="button" aria-label="Toggle menu" aria-expanded="false">
       <span class="qd-nav-toggle-bar"></span>
@@ -228,7 +228,7 @@
         <div class="blog-frame">
           <div class="blog-rendered">
 
-      <p class="blog-meta">by deftio &middot; quikdown v1.3.4</p>
+      <p class="blog-meta">by deftio &middot; quikdown v1.3.5</p>
 
       <h2 style="margin-top: 0;">How quikdown started</h2>
 
@@ -251,7 +251,7 @@
 
       <h2>What fences actually solve</h2>
 
-      <p>The core parser handles the usual markdown &mdash; headings, lists, tables, bold, italic, code, links &mdash; in ~21.0 KB with zero deps. Built-in fence support is what makes it more than just a bidirectional markdown parser.</p>
+      <p>The core parser handles the usual markdown &mdash; headings, lists, tables, bold, italic, code, links &mdash; in ~21.1 KB with zero deps. Built-in fence support is what makes it more than just a bidirectional markdown parser.</p>
 
       <p>A fenced code block in markdown is just triple backticks with a language tag. A plain parser returns it as <code>&lt;pre&gt;&lt;code&gt;</code>. quikdown has a callback hook &mdash; your function gets the raw content and the language tag, you return HTML. The built-in <a href="../../pages/edit/">editor</a> ships renderers for:</p>
 
@@ -267,7 +267,7 @@
         <li><strong>Vega and Vega-Lite</strong> data visualizations</li>
       </ul>
 
-      <p>The editor lazy-loads these libraries from CDN on first use &mdash; the initial bundle is ~136.7 KB. When someone hands you an 80-page doc with Mermaid diagrams, syntax-highlighted code, and a few LaTeX equations, the editor handles all of it without you writing integration code.</p>
+      <p>The editor lazy-loads these libraries from CDN on first use &mdash; the initial bundle is ~136.9 KB. When someone hands you an 80-page doc with Mermaid diagrams, syntax-highlighted code, and a few LaTeX equations, the editor handles all of it without you writing integration code.</p>
 
       <p>Writing a custom fence handler is a few lines:</p>
 
@@ -284,7 +284,7 @@ quikdown(markdown, { fence_plugin: plugin });</code></pre>
 
       <h2>Bidirectional: editing in the rendered view</h2>
 
-      <p><code>quikdown_bd</code> (~27.2 KB) tracks the original markdown syntax through the HTML using <code>data-qd</code> attributes. Edit the rendered preview &mdash; fix a heading, rewrite a table cell, change bold to italic &mdash; and call <code>toMarkdown()</code> to get markdown back. Fences, tables, and formatting survive the round-trip.</p>
+      <p><code>quikdown_bd</code> (~27.4 KB) tracks the original markdown syntax through the HTML using <code>data-qd</code> attributes. Edit the rendered preview &mdash; fix a heading, rewrite a table cell, change bold to italic &mdash; and call <code>toMarkdown()</code> to get markdown back. Fences, tables, and formatting survive the round-trip.</p>
 
       <p>This is what makes the <a href="../../pages/edit/">split-view editor</a> more than a preview pane. Both sides are editable. The markdown stays the source of truth, but the human doesn't have to think in markdown if they don't want to.</p>
 
@@ -384,7 +384,7 @@ node examples/mcp-doc-host/start-mcp.js</code></pre>
 
       <h2>Architecture: four phases, no AST</h2>
 
-      <p>The parser uses a <a href="https://github.com/deftio/quikdown/blob/main/docs/architecture.md">four-phase pipeline</a>: extract code blocks into placeholders, escape all HTML, line-scan for block elements + apply inline formatting, then restore protected content. No AST, no multi-pass regex &mdash; each line is classified once. This keeps the parser at ~21.0 KB and makes it straightforward to extend.</p>
+      <p>The parser uses a <a href="https://github.com/deftio/quikdown/blob/main/docs/architecture.md">four-phase pipeline</a>: extract code blocks into placeholders, escape all HTML, line-scan for block elements + apply inline formatting, then restore protected content. No AST, no multi-pass regex &mdash; each line is classified once. This keeps the parser at ~21.1 KB and makes it straightforward to extend.</p>
 
       <h2>What it's not</h2>
 
@@ -449,7 +449,7 @@ node examples/mcp-doc-host/start-mcp.js</code></pre>
       </div>
     </div>
     <div class="qd-footer-bottom">
-      <div>quikdown v1.3.4 — © deftio · BSD-2 licensed</div>
+      <div>quikdown v1.3.5 — © deftio · BSD-2 licensed</div>
       <div>Built with HTML, CSS, and JavaScript. Zero runtime dependencies.</div>
     </div>
   </div>

@@ -24,17 +24,26 @@ The script (`tools/release.sh`) will:
 2. Check for a clean working tree
 3. Check that the version is not already on npm or tagged (`tools/checkVersion.cjs`)
 4. Stamp the release notes: `## vX.Y.Z (unreleased)` in `docs/release-notes.md` becomes `## vX.Y.Z`
-5. Run **`build:all`** (core + **standalone offline editor**)
-6. Run **`verify:release`** (npm pack + standalone size/import checks)
-7. Run **`test:standalone:e2e`** (Playwright smoke on the bundled editor)
-8. Build **`quikdown-airgap-vX.Y.Z.zip`**
-9. Run unit tests (`npm test`)
-10. Run the full coverage pass (`build:coverage`, `test:e2e:coverage`, `coverage:merge`)
-11. Gzip the standalone bundles and check that every GitHub Release asset exists
-12. Auto-commit any badge/dist drift (including standalone bundles) to the feature branch
-13. Ask for confirmation, then push the branch, open a PR to main, and enable squash auto-merge (`gh pr merge --squash --auto`)
+5. Run **CodeQL** on the whole tree (`npm run codeql`, see below); any finding not in `.github/codeql/accepted-findings.json` stops the release
+6. Run **`build:all`** (core + **standalone offline editor**)
+7. Run **`verify:release`** (npm pack + standalone size/import checks)
+8. Run **`test:standalone:e2e`** (Playwright smoke on the bundled editor)
+9. Build **`quikdown-airgap-vX.Y.Z.zip`**
+10. Run unit tests (`npm test`)
+11. Run the full coverage pass (`build:coverage`, `test:e2e:coverage`, `coverage:merge`)
+12. Gzip the standalone bundles and check that every GitHub Release asset exists
+13. Auto-commit any badge/dist drift (including standalone bundles) to the feature branch
+14. Ask for confirmation, then push the branch, open a PR to main, and enable squash auto-merge (`gh pr merge --squash --auto`)
 
-`npm run release:no-playwright` (`SKIP_PLAYWRIGHT=1`) skips steps 7 and 10.
+`npm run release:no-playwright` (`SKIP_PLAYWRIGHT=1`) skips steps 8 and 11.
+
+### CodeQL before pushing
+
+The CodeQL check on a pull request only reports findings on the lines the PR changes. The full scan runs on `main` after the merge, so a finding can first appear after a release has shipped (this happened with v1.3.4). `npm run codeql` (`tools/codeqlLocal.cjs`) runs the full scan locally with the same config and query suites as `.github/workflows/codeql.yml`.
+
+- Needs the CodeQL CLI on `PATH`, or `CODEQL=/path/to/codeql`. Use the version CI uses (shown in the CodeQL job log).
+- Output goes to `tmp/codeql/` (git-ignored).
+- Findings that were reviewed and dismissed on GitHub are listed in `.github/codeql/accepted-findings.json`, matched by rule, file and source line. A new finding fails the run: fix it, or, after review, add it there and dismiss the alert on GitHub with the same reason.
 
 **Normal dev / pre-commit does not build standalone.** Husky runs `lint` + `npm test` only. The ~60s standalone Rollup step runs here, in CI (`ci.yml` dry-runs the release steps, `publish.yml` builds the published files), and when you explicitly run `build:standalone`.
 
@@ -148,7 +157,7 @@ git commit --no-verify -m "wip: temporary"
 | **PR / push to main (ci.yml `build`)** | `npm run build`, `npm test`, dist + `.d.ts` file checks, `verify:package`, `verify:types`, then a release dry run: `build:all`, air-gap zip, gzip, release-asset check. No Playwright |
 | **Push to main (ci.yml `trigger-publish`)** | If tag `vX.Y.Z` is new, runs `publish.yml` |
 | **Pre-commit (husky)** | `lint`, `npm test` — **no standalone, no build** |
-| **`npm run release` (local)** | Version check, `build:all`, `verify:release`, `test:standalone:e2e`, air-gap zip, `npm test`, e2e coverage, release-asset check |
+| **`npm run release` (local)** | Version check, CodeQL (whole tree), `build:all`, `verify:release`, `test:standalone:e2e`, air-gap zip, `npm test`, e2e coverage, release-asset check |
 | **publish.yml** | `build:all`, npm publish, tag, then GitHub Release assets (bundles + `.d.ts` + MCP + CSS + air-gap zip). It does not run tests or `verify:release`; those gates run before merge |
 
 ### Verification scripts

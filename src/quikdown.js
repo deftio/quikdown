@@ -518,7 +518,7 @@ const RAW_BLOCK_END = { pre: /<\/pre>/i, script: /<\/script>/i, style: /<\/style
 function htmlBlockStart(line, afterBlank) {
     const raw = line.match(/^<(pre|script|style|textarea)(?=[\s>]|$)/i);
     if (raw) return RAW_BLOCK_END[raw[1].toLowerCase()];
-    if (line.startsWith('<!--')) return /-->/;
+    if (line.startsWith('<!--')) return /--!?>/;
     const tag = line.match(/^<\/?([a-zA-Z][a-zA-Z0-9-]*)(?=[\s/>]|$)/);
     if (tag && HTML_BLOCK_TAGS.has(tag[1].toLowerCase())) return 'blank';
     // eslint-disable-next-line security/detect-unsafe-regex -- linear: [^<>]* cannot overlap the surrounding literals
@@ -665,7 +665,9 @@ function quikdown(markdown, options = {}) {
     // Escaping '&' again would show "&amp;" ("&amp;amp;").  Whitelisted
     // tags are real tags by then, so plain-text attributes drop them and
     // URLs have their quotes and brackets escaped.
-    const attrText = (s) => s.replace(/<[^>]*>/g, '').replace(/"/g, '&quot;');
+    // Tags are dropped by splitting on '<', so no '<' can remain.
+    const stripTags = (s) => s.split('<').map((part, i) => i === 0 ? part : part.slice(part.indexOf('>') + 1)).join('');
+    const attrText = (s) => stripTags(s).replace(/>/g, '&gt;').replace(/"/g, '&quot;');
     const attrUrl = (s) => s.replace(/[<>"]/g, m => ESC_MAP[m]);
 
     /**
@@ -886,8 +888,12 @@ function quikdown(markdown, options = {}) {
         : (allow_unsafe_html && typeof allow_unsafe_html === 'object') ? allow_unsafe_html : null;
 
     if (htmlAllow) {
-        // Pass through HTML comments — browsers render them as nothing
-        html = html.replace(/<!--[\s\S]*?-->/g, (match) => {
+        // Pass through HTML comments — browsers render them as nothing.
+        // A browser also ends a comment at "--!>", and at once for
+        // "<!-->" and "<!--->", so text after that point would run as
+        // HTML.  Those forms stay in the text and Phase 2 escapes them.
+        html = html.replace(/<!--[\s\S]*?--!?>/g, (match) => {
+            if (match.endsWith('--!>') || match.startsWith('<!-->') || match.startsWith('<!--->')) return match;
             const idx = safeTags.length;
             safeTags.push(match);
             return `${PLACEHOLDER_HT}${idx}§`;

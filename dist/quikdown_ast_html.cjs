@@ -1,6 +1,6 @@
 /**
  * quikdown_ast_html - AST to HTML Markdown Parser
- * @version 1.3.4
+ * @version 1.3.5
  * @license BSD-2-Clause
  * @copyright DeftIO 2025
  */
@@ -15,7 +15,7 @@
  */
 
 // Version will be injected at build time
-const quikdownVersion$1 = '1.3.4';
+const quikdownVersion$1 = '1.3.5';
 
 // Safety limit to prevent infinite loops in list parsing
 const MAX_LOOP_ITERATIONS = 1000;
@@ -782,7 +782,7 @@ function sanitizeUrl(url, allowUnsafe = false) {
 
 
 // Version will be injected at build time
-const quikdownVersion = '1.3.4';
+const quikdownVersion = '1.3.5';
 
 // Constants
 const CLASS_PREFIX = 'quikdown-';
