@@ -315,7 +315,7 @@ endsolid cube
 
 You can include regular markdown features:
 
-- **Bold** and *italic* text work seamlessly
+- **Bold** and *italic* text
 - ~~Strikethrough~~ and `inline code`
 - Task lists:
   - [x] Bidirectional editing

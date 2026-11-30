@@ -32,7 +32,7 @@ Then import the bidirectional module:
 import quikdown_bd from 'quikdown/bd';
 
 // CommonJS
-const quikdown_bd = require('quikdown/dist/quikdown_bd.cjs');
+const quikdown_bd = require('quikdown/bd');
 
 // Browser (UMD)
 <script src="https://unpkg.com/quikdown/dist/quikdown_bd.umd.min.js"></script>
@@ -45,7 +45,7 @@ const quikdown_bd = require('quikdown/dist/quikdown_bd.cjs');
 ```javascript
 const markdown = '**Hello** *world*!';
 const html = quikdown_bd(markdown);
-// Output: <p><strong data-qd="**" class="quikdown-strong">Hello</strong> <em data-qd="*" class="quikdown-em">world</em>!</p>
+// Output: <p><strong class="quikdown-strong" data-qd="**">Hello</strong> <em class="quikdown-em" data-qd="*">world</em>!</p>
 ```
 
 ### Reverse Conversion (HTML → Markdown)
@@ -73,10 +73,10 @@ quikdown_bd adds `data-qd` attributes to HTML elements to track the original Mar
 
 ```javascript
 quikdown_bd('**bold**')
-// <strong data-qd="**" class="quikdown-strong">bold</strong>
+// <strong class="quikdown-strong" data-qd="**">bold</strong>
 
 quikdown_bd('~~strike~~')
-// <del data-qd="~~" class="quikdown-del">strike</del>
+// <del class="quikdown-del" data-qd="~~">strike</del>
 ```
 
 ### Supported Elements
@@ -120,19 +120,28 @@ Convert Markdown to HTML with bidirectional support.
   - `fence_plugin` (FencePlugin): Custom renderer for fenced code blocks (object with `render` function)
   - `inline_styles` (boolean): Use inline styles instead of CSS classes
   - `allow_unsafe_urls` (boolean): Allow potentially unsafe URLs
+  - `allow_unsafe_html` (boolean | string[] | object): HTML passthrough. `false` (default) escapes all HTML; `true` or a whitelist of tag names lets HTML through, and block-level tags start HTML blocks
+  - `decode_entities` (boolean): Character references such as `&amp;` show as the character (default `true`); `false` shows them literally
   - `bidirectional` (boolean): Always `true` for quikdown_bd (automatically set)
   - `lazy_linefeeds` (boolean): Single newlines become `<br>` tags (v1.0.5+)
+
+  All other `quikdown()` options (`allow_images`, `heading_ids`, `reference_links`, `footnotes`) are accepted as well.
 
 **Returns:** HTML string with data-qd attributes
 
 **Note:** The `quikdown_bd` function automatically sets `bidirectional: true` internally, which adds the `data-qd` attributes needed for reverse conversion.
 
-### quikdown_bd.toMarkdown(htmlOrElement)
+### quikdown_bd.toMarkdown(htmlOrElement, options)
 
 Convert HTML back to Markdown.
 
 **Parameters:**
 - `htmlOrElement` (string | HTMLElement): HTML string or DOM element
+- `options` (object): Optional
+  - `fence_plugin` (FencePlugin): The plugin used to render. Its `reverse` handler, if present, turns plugin-rendered fences back into markdown
+  - `allow_unsafe_html` (boolean | string[] | object): The value used to render. When set, text that looks like a tag (for example `<b>` shown from `&lt;b&gt;`) is written back as `\<b>` so it stays text when rendered again. Default `false`
+
+Text that would read back as a character reference is written with a backslash (`\&amp;`), so it stays text.
 
 **Returns:** Markdown string
 
@@ -178,7 +187,7 @@ const markdown = quikdown_bd.toMarkdown(html);
 
 ### What Works Well
 - quikdown-generated HTML converts back using its `data-qd` attributes
-- Standard Markdown elements have high fidelity
+- Standard Markdown elements round-trip
 - Nested structures are preserved
 - Formatting preferences are maintained
 
@@ -187,7 +196,7 @@ const markdown = quikdown_bd.toMarkdown(html);
 2. **Whitespace**: Some whitespace normalization occurs
 3. **Mermaid**: Diagrams render but can't be edited as diagrams
 4. **Complex Tables**: Very complex nested tables may lose formatting
-5. **Inline HTML**: Raw HTML in Markdown is escaped for safety
+5. **Inline HTML**: Raw HTML in Markdown is escaped by default. With `allow_unsafe_html`, pass the same value to `toMarkdown()` so escaped tag text stays text after a round trip
 
 ### Not Suitable For
 - General HTML to Markdown conversion
@@ -197,10 +206,10 @@ const markdown = quikdown_bd.toMarkdown(html);
 
 ## Performance
 
-- **Bundle Size**: 23.3KB minified
-- **Speed**: ~1000 documents/second on modern hardware
+- **Bundle Size**: ~27 KB minified (10 KB gzipped)
+- **Speed**: a 4 KB document renders in about 0.1 ms (Node 22, laptop)
 - **Memory**: Minimal overhead with DOM walking approach
-- **Round-trip**: <5ms for typical documents
+- **Round-trip**: about 1 ms for the same 4 KB document, render plus `toMarkdown()` (jsdom)
 
 ## Examples
 
@@ -266,9 +275,9 @@ const recoveredMarkdown = quikdown_bd.toMarkdown(html);
 
 ```typescript
 import quikdown_bd from 'quikdown/bd';
-import type { QuikdownBDOptions } from 'quikdown/bd';
+import type { QuikdownOptions } from 'quikdown';
 
-const options: QuikdownBDOptions = {
+const options: QuikdownOptions = {
   inline_styles: true,
   fence_plugin: {
     render: (code: string, lang: string) => {
@@ -283,7 +292,7 @@ const md: string = quikdown_bd.toMarkdown(html);
 
 ## Version
 
-quikdown_bd uses the same version as core quikdown: **1.2.22**
+quikdown_bd uses the same version as core quikdown (`quikdown_bd.version`).
 
 ## License
 

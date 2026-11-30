@@ -14,7 +14,7 @@
   <meta property="og:type" content="article">
   <meta property="og:site_name" content="quikdown">
   <meta property="og:title" content="Building a Markdown Parser That Does More Than Parse">
-  <meta property="og:description" content="Fences that render diagrams, bidirectional editing, programmatic undo/redo, and a 15 KB parser with zero dependencies.">
+  <meta property="og:description" content="Fences that render diagrams, bidirectional editing, programmatic undo/redo, and a {{SIZE_CORE}} KB parser with zero dependencies.">
   <meta property="og:url" content="https://deftio.github.io/quikdown/pages/blog/">
   <meta property="og:image" content="https://deftio.github.io/quikdown/pages/assets/og-landing.png">
   <meta property="og:image:width" content="1200">
@@ -22,7 +22,7 @@
 
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="Building a Markdown Parser That Does More Than Parse">
-  <meta name="twitter:description" content="Fences that render diagrams, bidirectional editing, programmatic undo/redo, and a 15 KB parser with zero dependencies.">
+  <meta name="twitter:description" content="Fences that render diagrams, bidirectional editing, programmatic undo/redo, and a {{SIZE_CORE}} KB parser with zero dependencies.">
   <meta name="twitter:image" content="https://deftio.github.io/quikdown/pages/assets/og-landing.png">
 
   <script type="application/ld+json">
@@ -225,7 +225,7 @@
 
       <p>The core parser handles the usual markdown &mdash; headings, lists, tables, bold, italic, code, links &mdash; in ~{{SIZE_CORE}} KB with zero deps. Built-in fence support is what makes it more than just a bidirectional markdown parser.</p>
 
-      <p>A fenced code block in markdown is just triple backticks with a language tag. Most parsers hand you back <code>&lt;pre&gt;&lt;code&gt;</code> and call it done. quikdown has a callback hook &mdash; your function gets the raw content and the language tag, you return HTML. The built-in <a href="{{ROOT}}/pages/edit/">editor</a> ships renderers for:</p>
+      <p>A fenced code block in markdown is just triple backticks with a language tag. A plain parser returns it as <code>&lt;pre&gt;&lt;code&gt;</code>. quikdown has a callback hook &mdash; your function gets the raw content and the language tag, you return HTML. The built-in <a href="{{ROOT}}/pages/edit/">editor</a> ships renderers for:</p>
 
       <ul>
         <li><strong>Code</strong> with syntax highlighting (highlight.js)</li>

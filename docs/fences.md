@@ -1,6 +1,6 @@
 # Fence authoring guide
 
-Quikdown **fenced code blocks** (triple backticks or tildes) can do much more than syntax highlighting. In the **QuikdownEditor** preview, many fence language tags trigger rich renderers: diagrams, math, maps, charts, music, 3D models, and sanitized HTML.
+Quikdown **fenced code blocks** (triple backticks or tildes) are not limited to syntax highlighting. In the **QuikdownEditor** preview, many fence language tags have built-in renderers: diagrams, math, maps, charts, music, 3D models, and sanitized HTML.
 
 This guide is for **authors** writing markdown that should render correctly in the editor (and in the **standalone offline** bundle). For embedding fences in your own app via the core parser API, see [Plugin Development](plugin-guide.md).
 
@@ -27,12 +27,12 @@ content here
 
 Tilde fences work too:
 
-~~~markdown
+~~~~markdown
 ~~~mermaid
 graph LR
   A --> B
 ~~~
-~~~
+~~~~
 
 ### Fence arguments
 
@@ -115,7 +115,7 @@ function greet(name) {
 
 ### Authoring tips
 
-- First line after the opening fence should be the language tag only (no extra text).
+- Put the language tag first on the opening fence line. Any text after it is a fence argument (see [Fence arguments](#fence-arguments)) and does not change the highlighting.
 - Unknown languages fall back to plain monospace `<pre><code>` without highlighting.
 - For JSON-specific highlighting use `json` or `json5` tags (see below).
 

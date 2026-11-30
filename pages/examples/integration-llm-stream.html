@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Streaming LLM output — Integration example 17 · quikdown</title>
-  <meta name="description" content="Render markdown chunks as they stream from an LLM API. Re-parse the buffer on every chunk — quikdown is fast enough that you can't see the re-renders.">
+  <meta name="description" content="Render markdown chunks as they stream from an LLM API. Re-parse the whole buffer on every chunk; a 4 KB buffer parses in about 0.1 ms.">
   <meta name="keywords" content="llm streaming markdown, openai streaming markdown, anthropic streaming markdown, chunk markdown rendering">
   <meta name="theme-color" content="#9550bb">
   <link rel="canonical" href="https://deftio.github.io/quikdown/pages/examples/integration-llm-stream.html">
@@ -12,6 +12,16 @@
 
   <meta property="og:type" content="article">
   <meta property="og:title" content="Streaming LLM output — quikdown">
+  <meta property="og:site_name" content="quikdown">
+  <meta property="og:description" content="Render markdown chunks as they stream from an LLM API. Re-parse the whole buffer on every chunk; a 4 KB buffer parses in about 0.1 ms.">
+  <meta property="og:url" content="https://deftio.github.io/quikdown/pages/examples/integration-llm-stream.html">
+  <meta property="og:image" content="https://deftio.github.io/quikdown/pages/assets/og-examples.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Streaming LLM output — quikdown">
+  <meta name="twitter:description" content="Render markdown chunks as they stream from an LLM API. Re-parse the whole buffer on every chunk; a 4 KB buffer parses in about 0.1 ms.">
+  <meta name="twitter:image" content="https://deftio.github.io/quikdown/pages/assets/og-examples.png">
 
   <link rel="stylesheet" href="../../pages/styles/quikdown-site.css">
   <style>
@@ -91,7 +101,7 @@
         <div class="crumbs"><a href="../../pages/examples/">Examples</a> › Track 4 — Integrations › Example 16</div>
         <h1>Streaming LLM output</h1>
         <p style="color: #4b5563;">
-          When LLMs stream tokens, you typically want them to render as markdown — code blocks, tables, lists — not as raw text. Re-parse the entire buffer with <code>quikdown(buffer)</code> on every chunk. The parser is small and fast enough that you can't see the re-renders.
+          When LLMs stream tokens, you typically want them to render as markdown — code blocks, tables, lists — not as raw text. Re-parse the entire buffer with <code>quikdown(buffer)</code> on every chunk. A 4 KB buffer parses in about 0.1 ms on a laptop, so re-rendering on every chunk does not show.
         </p>
       </header>
 
@@ -136,7 +146,7 @@ async function streamFromLLM(prompt, target) {
       <div class="ex-pane">
         <h2>Why this works for streaming</h2>
         <ul>
-          <li><strong>quikdown is small.</strong> ~9 KB of parser, no virtual DOM, no diffing. Re-parsing a 4 KB buffer takes microseconds.</li>
+          <li><strong>quikdown is small.</strong> About 21 KB minified (8 KB gzipped), no virtual DOM, no diffing. Re-parsing a 4 KB buffer takes about 0.1 ms.</li>
           <li><strong>setting innerHTML is cheap.</strong> Modern browsers handle it in a single layout pass when the markup hasn't changed structurally.</li>
           <li><strong>Mid-token markdown is fine.</strong> If a chunk arrives partway through a code fence (\`\`\` followed by no closing), quikdown still produces sensible HTML — it just renders the partial code as a code block. When the closing fence arrives, the next re-render snaps into place.</li>
           <li><strong>XSS-safe.</strong> LLM output is untrusted. quikdown escapes HTML entities and sanitizes <code>javascript:</code> URLs before they hit the DOM.</li>
@@ -171,7 +181,7 @@ Here's a simulated **LLM response** that streams in token-by-token. Notice how e
 
 ## Why this works
 
-- The parser is **fast enough** that re-rendering on every chunk is invisible
+- A 4 KB buffer parses in about 0.1 ms, so re-rendering on every chunk does not show
 - **No diffing needed** — just \`element.innerHTML = quikdown(buffer)\`
 - Mid-fence chunks render gracefully — quikdown handles incomplete markup
 

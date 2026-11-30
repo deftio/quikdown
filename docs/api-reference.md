@@ -23,10 +23,11 @@ Converts markdown text to HTML.
 | `lazy_linefeeds` | `boolean` | `false` | Single newlines become `<br>` tags (v1.0.5+) |
 | `allow_unsafe_urls` | `boolean` | `false` | Allow javascript: and other potentially unsafe URLs |
 | `allow_images` | `boolean` | `true` | Render `![alt](src)` as `<img>`. Set to `false` to render images as plain links instead, so nothing is fetched until the reader clicks (v1.2.23+). See [`allow_images`](#allow_images-option). |
-| `heading_ids` | `boolean` | `false` | Add `id` slug attributes to headings for anchor links |
-| `allow_unsafe_html` | `boolean \| string[] \| object` | `false` | HTML passthrough control (v1.2.13+). `false` = escape all HTML (safe default). `true` = no escaping (trusted pipelines only). Array of tag names or object with tag keys = whitelist mode — listed tags pass through with sanitized attributes, all others are escaped. Event handler attributes (`on*`) are always stripped in whitelist mode. See [Security Guide](security.md) for details. |
+| `heading_ids` | `boolean` | `false` | Add `id` slug attributes to headings for anchor links. The slug is the heading's visible text (link text, not the URL; the text of inline code) in lowercase, with each run of characters other than ASCII letters and digits turned into `-`. Duplicates get `-1`, `-2`, … |
+| `allow_unsafe_html` | `boolean \| string[] \| object` | `false` | HTML passthrough control (v1.2.11+). `false` = escape all HTML (safe default). `true` = no escaping (trusted pipelines only). Array of tag names or object with tag keys = whitelist mode — listed tags pass through with sanitized attributes, all others are escaped. Event handler attributes (`on*`) are always stripped in whitelist mode. Lines that start with a block-level tag form HTML blocks that are not wrapped in `<p>` (v1.3.4+). See [Security Guide](security.md#html-whitelist-mode-allow_unsafe_html) for details. |
 | `reference_links` | `boolean` | `false` | Enable reference-style links: `[text][id]`, `[text][]`, `[id]` with definitions `[id]: url "title"` (v1.2.20+) |
 | `footnotes` | `boolean` | `false` | Enable footnotes: `[^id]` markers with `[^id]: text` definitions. Renders a footnotes section with back-links (v1.2.20+) |
+| `decode_entities` | `boolean` | `true` | Character references in the markdown (`&amp;`, `&copy;`, `&#169;`, `&#xA9;`) show as the character, as in CommonMark. `false` shows them literally, so `&amp;` displays as "&amp;". Either way a reference never becomes markup (`&lt;b&gt;` displays the text `<b>`), code spans and code blocks show references literally, and `\&` shows a literal `&` before a reference (v1.3.4+). See [Character references](security.md#character-references). |
 
 #### Returns
 
@@ -152,7 +153,7 @@ The version of quikdown.
 #### Example
 
 ```javascript
-console.log(quikdown.version); // "1.2.22"
+console.log(quikdown.version); // "1.3.4"
 ```
 
 ## Fence Plugin API
@@ -300,7 +301,7 @@ quikdown('**bold**', { bidirectional: true });
 ### `lazy_linefeeds` Option
 Enables lazy line break handling where single newlines become `<br>` tags.
 #### `lazy_linefeeds: false` (Default)
-Standard markdown behavior - only double spaces before newline create breaks:
+Standard markdown behavior - only two trailing spaces before a newline create a break:
 ```javascript
 quikdown('Line 1\nLine 2');
 // Output: <p>Line 1\nLine 2</p>
@@ -336,7 +337,8 @@ Reference syntax passes through as plain text:
 
 ```javascript
 quikdown('[click here][example]\n\n[example]: https://example.com');
-// Output: <p>[click here][example]</p><p>[example]: https://example.com</p>
+// Output: <p>[click here][example]</p><p>[example]: <a href="https://example.com">https://example.com</a></p>
+// (the bare URL is still auto-linked)
 ```
 
 #### `reference_links: true`
@@ -422,7 +424,7 @@ Generates HTML with inline styles:
 
 ```javascript
 quikdown('**bold**', { inline_styles: true });
-// Output: <strong style="font-weight: bold">bold</strong>
+// Output: <strong style="font-weight:bold">bold</strong>
 ```
 
 **Use when:**
@@ -578,9 +580,9 @@ container.innerHTML = quikdown(combined);
 |---------|------------|---------------|
 | Markdown to HTML | ✅ Yes | ✅ Yes |
 | HTML to Markdown | ❌ No | ✅ Yes |
-| Size (minified) | 14.7KB | 19.5KB |
+| Size (minified) | 21 KB | 27 KB |
 | `toMarkdown()` method | ❌ No | ✅ Yes |
-| data-qd attributes | ❌ No | ✅ Yes |
+| data-qd attributes | Opt-in (`bidirectional: true`) | ✅ Always |
 | Use case | Standard parsing | WYSIWYG editors |
 
 ## Bidirectional API
@@ -608,6 +610,7 @@ Converts markdown to HTML with source tracking for bidirectional conversion. Onl
 | `lazy_linefeeds` | `boolean` | `false` | Single newlines become `<br>` tags (v1.0.5+) |
 | `reference_links` | `boolean` | `false` | Enable reference-style links (v1.2.20+) |
 | `footnotes` | `boolean` | `false` | Enable footnotes (v1.2.20+) |
+| `decode_entities` | `boolean` | `true` | Show character references as the character; `false` shows them literally (v1.3.4+). See `toMarkdown()` below for how text is escaped on the way back. |
 
 #### Returns
 
@@ -621,10 +624,10 @@ import quikdown_bd from 'quikdown/bd';
 const markdown = '**Hello** world';
 const html = quikdown_bd(markdown, { bidirectional: true });
 console.log(html);
-// <strong data-qd="**" class="quikdown-strong">Hello</strong> world
+// <p><strong class="quikdown-strong" data-qd="**">Hello</strong> world</p>
 ```
 
-### `quikdown_bd.toMarkdown(htmlOrElement)`
+### `quikdown_bd.toMarkdown(htmlOrElement, options?)`
 
 Converts HTML back to Markdown using DOM walking and data-qd attributes.
 
@@ -633,6 +636,10 @@ Converts HTML back to Markdown using DOM walking and data-qd attributes.
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `htmlOrElement` | `string \| HTMLElement` | Yes | HTML string or DOM element to convert |
+| `options.fence_plugin` | `object` | No | Fence plugin with a `reverse` handler for custom fences |
+| `options.allow_unsafe_html` | same as `quikdown_bd()` | No | Pass the value used to render. Text that looks like a tag (`<b>`, shown because the source had `&lt;b&gt;`) is then written as `\<b>`, so it stays text when it is rendered again with HTML allowed. Without it a raw `<` is written as is, which is what you want when HTML is off. |
+
+An `&` in text that would read back as a character reference is always written as `\&` (v1.3.4+): the text "&amp;" comes back as `\&amp;`, not as `&amp;`. Code is written back unchanged.
 
 #### Returns
 
@@ -679,7 +686,7 @@ const html = myParser(markdown);
 
 ### `quikdown_bd.emitStyles(prefix?, theme?)`
 
-Returns CSS styles for bidirectional HTML output (currently returns empty string, reserved for future use).
+Same as `quikdown.emitStyles()`: returns the CSS for quikdown's class-based output.
 
 ### `quikdown_bd.version`
 
@@ -815,6 +822,7 @@ declare module 'quikdown' {
     heading_ids?: boolean;
     reference_links?: boolean;
     footnotes?: boolean;
+    decode_entities?: boolean;
   }
   
   interface QuikdownFunction {

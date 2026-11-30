@@ -8,6 +8,11 @@ type ASTDocument = __m0.ASTDocument;
 interface ASTHtmlOptions {
     /** Use inline styles instead of CSS classes. Default: false. */
     inline_styles?: boolean;
+    /**
+     * Show character references in text (`&amp;`, `&copy;`) as the character.
+     * `false` shows them literally. Same as the quikdown() option. Default: true.
+     */
+    decode_entities?: boolean;
 }
 
 /**

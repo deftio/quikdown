@@ -26,7 +26,25 @@ Object.keys(quikdown).forEach(key => {
 });
 
 // Add the toMarkdown method for HTML→Markdown conversion
+/**
+ * Escape text for markdown output so it reads back as the same text.
+ * The DOM holds decoded characters: the text "&amp;" (from \&amp; or
+ * &amp;amp;) must not come back as a character reference, so an '&' that
+ * starts one is written as \&.  When HTML is allowed (escapeTags), text
+ * such as "<b>" (from &lt;b&gt;) must not come back as a real tag, so a
+ * '<' that starts a tag is written as \<.  With HTML off a raw '<' is
+ * always shown as text, so it is left as the author wrote it.
+ */
+function escapeMarkdownText(text, escapeTags) {
+    const out = text.replace(/&(?=#\d{1,7};|#[xX][0-9a-fA-F]{1,6};|[A-Za-z][A-Za-z0-9]{1,31};)/g, '\\&');
+    return escapeTags ? out.replace(/<(?=[A-Za-z/!?])/g, '\\<') : out;
+}
+
 quikdown_bd.toMarkdown = function(htmlOrElement, options = {}) {
+    // Pass the allow_unsafe_html used to render, so text that looks like a
+    // tag is written back as \< and stays text (see escapeMarkdownText)
+    const mdText = (text) => escapeMarkdownText(text, !!options.allow_unsafe_html);
+
     // Accept either HTML string or DOM element
     let container;
     if (typeof htmlOrElement === 'string') {
@@ -46,8 +64,10 @@ quikdown_bd.toMarkdown = function(htmlOrElement, options = {}) {
     // Walk the DOM tree and reconstruct markdown
     function walkNode(node, parentContext = {}) {
         if (node.nodeType === Node.TEXT_NODE) {
-            // Return text content, preserving whitespace where needed
-            return node.textContent;
+            // Return text content, preserving whitespace where needed.
+            // Code keeps its text as is; elsewhere escape what would be
+            // read back as a reference or a tag.
+            return parentContext.inCode ? node.textContent : mdText(node.textContent);
         }
         
         if (node.nodeType !== Node.ELEMENT_NODE) {
@@ -60,7 +80,7 @@ quikdown_bd.toMarkdown = function(htmlOrElement, options = {}) {
         // Process children with context
         let childContent = '';
         for (const child of node.childNodes) {
-            childContent += walkNode(child, { parentTag: tag, ...parentContext });
+            childContent += walkNode(child, { parentTag: tag, ...parentContext, inCode: parentContext.inCode || tag === 'code' || tag === 'pre' });
         }
         
         // Determine markdown based on element and attributes
@@ -204,12 +224,12 @@ quikdown_bd.toMarkdown = function(htmlOrElement, options = {}) {
                             let text = '';
                             for (const child of li.childNodes) {
                                 if (child.nodeType === Node.TEXT_NODE) {
-                                    text += child.textContent;
+                                    text += mdText(child.textContent);
                                 } else if (child.nodeType === Node.ELEMENT_NODE) {
                                     if (child.tagName === 'A' && (child.getAttribute('href') || '').startsWith('#fnref-')) {
                                         continue; // skip backref
                                     }
-                                    text += child.textContent;
+                                    text += mdText(child.textContent);
                                 }
                             }
                             fnDefs += `[^${fnId}]: ${text.trim()}\n`;
@@ -378,7 +398,7 @@ quikdown_bd.toMarkdown = function(htmlOrElement, options = {}) {
                 let text = '';
                 for (const node of child.childNodes) {
                     if (node.nodeType === Node.TEXT_NODE) {
-                        text += node.textContent;
+                        text += mdText(node.textContent);
                     } else if (node.tagName && node.tagName !== 'INPUT') {
                         text += walkNode(node);
                     }
@@ -420,7 +440,7 @@ quikdown_bd.toMarkdown = function(htmlOrElement, options = {}) {
             if (headerRow) {
                 const headers = [];
                 for (const th of headerRow.querySelectorAll('th')) {
-                    headers.push(th.textContent.trim());
+                    headers.push(mdText(th.textContent.trim()));
                 }
                 result += '| ' + headers.join(' | ') + ' |\n';
                 
@@ -441,7 +461,7 @@ quikdown_bd.toMarkdown = function(htmlOrElement, options = {}) {
             for (const row of tbody.querySelectorAll('tr')) {
                 const cells = [];
                 for (const td of row.querySelectorAll('td')) {
-                    cells.push(td.textContent.trim());
+                    cells.push(mdText(td.textContent.trim()));
                 }
                 if (cells.length > 0) {
                     result += '| ' + cells.join(' | ') + ' |\n';

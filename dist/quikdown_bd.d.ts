@@ -5,8 +5,15 @@
 import { QuikdownOptions } from './quikdown.js';
 
 export interface ToMarkdownOptions {
-    /** Preserve whitespace formatting. */
+    /** Preserve whitespace formatting. (Accepted for compatibility; not used.) */
     preserveWhitespace?: boolean;
+    /** Fence plugin; its `reverse` handler converts custom fences back to markdown. */
+    fence_plugin?: QuikdownOptions['fence_plugin'];
+    /**
+     * The allow_unsafe_html used to render. When set, text that looks like a tag
+     * is written back as `\<…` so it stays text when rendered again. Default: false.
+     */
+    allow_unsafe_html?: QuikdownOptions['allow_unsafe_html'];
 }
 
 /**

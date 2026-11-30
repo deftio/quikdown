@@ -283,8 +283,8 @@ describe('XSS and security', () => {
     });
 
     test('HTML entities pass through safely', () => {
-        const html = parse('&lt;script&gt;');
-        expect(html).toContain('&amp;lt;');
+        // Kept as a reference: the browser shows the text "<script>", no element
+        expect(parse('&lt;script&gt;')).toBe('<p>&lt;script&gt;</p>');
     });
 
     test('null bytes in URL', () => {

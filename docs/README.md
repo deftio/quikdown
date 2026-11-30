@@ -60,7 +60,7 @@ Run locally: `npm run serve` → http://localhost:6811
 quikdown is a lightweight, secure markdown toolkit for chat, LLM output, and embeddable editing:
 
 - **Security** — HTML escaped by default; URL sanitization
-- **Size** — ~18 KB parser, ~128 KB editor (fences lazy-loaded)
+- **Size** — ~21 KB parser, ~137 KB editor (fences lazy-loaded)
 - **Offline** — Standalone editor bundles fence libs (~7.6 MB / ~2.1 MB gzipped)
 - **Bidirectional** — Optional HTML ↔ Markdown round-trip
 - **Zero deps (core)** — Parser and BD modules have no runtime dependencies

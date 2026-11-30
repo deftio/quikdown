@@ -4,7 +4,7 @@
 [![npm version](https://img.shields.io/npm/v/quikdown.svg)](https://www.npmjs.com/package/quikdown)
 [![Coverage](https://img.shields.io/badge/coverage-99.9%25-brightgreen)](https://github.com/deftio/quikdown)
 [![License: BSD-2-Clause](https://img.shields.io/badge/License-BSD%202--Clause-blue.svg)](https://opensource.org/licenses/BSD-2-Clause)
-[![Bundle Size](https://img.shields.io/badge/minified-18.2KB-green.svg)](https://bundlephobia.com/package/quikdown)
+[![Bundle Size](https://img.shields.io/badge/minified-21.0KB-green.svg)](https://bundlephobia.com/package/quikdown)
 
 Quikdown is a small, safe, bidirectional Markdown parser with a drop-in editor for browser and Node.js apps — with rich fenced-block rendering, Markdown ↔ HTML round-tripping, undo/redo, headless APIs, MCP tools, and a standalone offline build.
 
@@ -31,7 +31,7 @@ Quikdown intentionally does not try to be a full CommonMark implementation or a 
 * **Drop-in editor** — one `<div>`, one import. Source, split, and preview modes with toolbar, themes, undo/redo, copy-as-rich-text, and rich fence rendering.
 * **Bidirectional Markdown Parser Lib** — convert Markdown → HTML and supported Quikdown HTML → Markdown. Edit the rendered side and get Markdown back.
 * **Rich fences** — built-in editor renderers for syntax-highlighted code, Mermaid, MathJax, SVG, CSV/TSV/PSV tables, GeoJSON maps, STL models, ABC music notation, Vega/Vega-Lite charts, and sanitized raw HTML.
-* **Small core** — approximately 18 KB minified for the parser, with zero runtime dependencies.
+* **Small core** — about 21 KB minified (8 KB gzipped) for the parser, with zero runtime dependencies.
 * **Safe by default** — HTML is escaped, unsafe URL schemes are blocked, and the core parser uses no `eval` or dynamic regular expressions.
 * **Offline standalone build** — a self-contained editor bundle for air-gapped, regulated, local, field, or desktop-app use with rich fence support.
 * **LLM/agent friendly** — stream Markdown into the editor, let an agent modify the document, and roll back mistakes with programmatic undo/redo.
@@ -45,12 +45,12 @@ Use only the pieces you need.
 
 | Module | Size | Purpose |
 | --- | --- | --- |
-| quikdown.js | ~18 KB | Markdown → HTML parser. Safe defaults, fence plugin callbacks, inline styles or CSS classes. |
-| quikdown_bd.js | ~23.4 KB | Bidirectional Markdown ↔ HTML conversion. |
-| quikdown_edit.js | ~127.5 KB | Drop-in split-view headless editor control with undo/redo, toolbar, themes, copy-as-rich-text, and lazy-loaded fence plugins. |
+| quikdown.js | ~21 KB | Markdown → HTML parser. Safe defaults, fence plugin callbacks, inline styles or CSS classes. |
+| quikdown_bd.js | ~27 KB | Bidirectional Markdown ↔ HTML conversion. |
+| quikdown_edit.js | ~137 KB | Drop-in split-view headless editor control with undo/redo, toolbar, themes, copy-as-rich-text, and lazy-loaded fence plugins. |
 | quikdown_edit_standalone.js | ~7.6 MB / ~2.1 MB gzipped | Offline editor with all fence libraries bundled. No CDN required. |
-| quikdown_mcp.js | ~26 KB | MCP server with 24 tools for AI agents. |
-| quikdown_ast / json / yaml / ast_html | ~5–8 KB each | Companion modules for structured output and AST-based rendering. |
+| quikdown_mcp.js | ~27 KB | MCP server with 24 tools for AI agents. |
+| quikdown_ast / json / yaml / ast_html | ~7–16 KB each | Companion modules for structured output and AST-based rendering. |
 
 ## Install
 
@@ -62,7 +62,7 @@ npm install quikdown
 
 ### Browser via ES module
 
-```js
+```html
 <script type="module">
   import quikdown from 'https://unpkg.com/quikdown/dist/quikdown.esm.min.js';
 
@@ -72,7 +72,7 @@ npm install quikdown
 
 ### Browser via UMD
 
-```js
+```html
 <script src="https://unpkg.com/quikdown/dist/quikdown.umd.min.js"></script>
 <script>
   document.body.innerHTML = quikdown('# Hello World');
@@ -129,8 +129,7 @@ const editor = new QuikdownEditor('#container', {
   theme: 'auto',           // 'light', 'dark', or 'auto'
   plugins: {
     highlightjs: true,
-    mermaid: true,
-    mathjax: true
+    mermaid: true
   }
 });
 
@@ -147,7 +146,7 @@ const editor = new QuikdownEditor('#container', {
 });
 
 editor.setMarkdown(markdown);
-editor.undo(); 
+editor.undo();
 editor.redo();
 editor.setTheme('dark');
 editor.setMode('preview');
@@ -155,7 +154,7 @@ editor.setMode('preview');
 
 ## Rendering support (fences)
 
-Quikdown’s editor can render common fenced block formats while preserving the original fence source for round-trip editing. Note that quikdown itself can't support reverse editing for specialty fences such as mermaid or MathJax but callbacks are provided so those can be handled on a case-by-case basis.
+Quikdown’s editor can render common fenced block formats while preserving the original fence source for round-trip editing. Note that quikdown itself can't support reverse editing for specialty fences such as Mermaid or MathJax, but callbacks are provided so those can be handled on a case-by-case basis.
 
 Built-in editor fence handlers include:
 
@@ -198,7 +197,7 @@ Quikdown’s core parser escapes HTML by default. Only safe Markdown constructs 
 const unsafe = '<script>alert("XSS")</script> **bold**';
 const safe = quikdown(unsafe);
 
-// &lt;script&gt;alert("XSS")&lt;/script&gt; <strong>bold</strong>
+// <p>&lt;script&gt;alert(&quot;XSS&quot;)&lt;/script&gt; <strong class="quikdown-strong">bold</strong></p>
 ```
 
 Security-related defaults and checks include:
@@ -406,7 +405,7 @@ Keyboard shortcuts work out of the box.
 | Action | Shortcut |
 | --- | --- |
 | Undo | Ctrl+Z / Cmd+Z |
-| Redo | Ctrl+Shift+Z / Ctrl+Y |
+| Redo | Ctrl+Shift+Z / Cmd+Shift+Z, Ctrl+Y / Cmd+Y |
 
 ```javascript
 const editor = new QuikdownEditor('#container', {
@@ -433,11 +432,11 @@ Full API: [docs/quikdown-editor.md](docs/quikdown-editor.md)
 
 The editor can copy the rendered preview to the clipboard, including images, tables, and rendered fences.
 
-This is useful when pasting Markdown-derived content into tools such as Gmail, Word, etc.
+This is useful when pasting Markdown-derived content into tools such as Gmail or Word.
 
 ## Styling
 
-Quikdown supports built-in styling for a batteries-included experience, or you can bring your own CSS.
+Quikdown can apply built-in styles, or you can bring your own CSS.
 
 ### Inline styles
 
@@ -446,7 +445,7 @@ quikdown('**bold**', {
   inline_styles: true
 });
 
-// <strong style="font-weight: bold;">bold</strong>
+// <p><strong style="font-weight:bold">bold</strong></p>
 ```
 
 ### CSS classes
@@ -456,7 +455,7 @@ Class-based styling is the default.
 ```javascript
 quikdown('**bold**');
 
-// <strong>bold</strong>
+// <p><strong class="quikdown-strong">bold</strong></p>
 ```
 
 Use the included CSS files as starting points:
@@ -485,6 +484,31 @@ const html = quikdown(markdown, {
   footnotes: true
 });
 ```
+
+Character references such as `&amp;`, `&copy;` and `&#169;` show as the character, as on GitHub; they never become markup (`&lt;b&gt;` shows the text `<b>`). Pass `decode_entities: false` to show them literally instead, or write `\&amp;` for a single literal one.
+
+HTML in the markdown is escaped by default. `allow_unsafe_html` lets it through: `true` for trusted pipelines, or an array of tag names for a whitelist (other tags stay escaped, `on*` attributes are removed and URLs are checked).
+
+```javascript
+const html = quikdown(markdown, {
+  allow_unsafe_html: ['p', 'img', 'a', 'details', 'summary']
+});
+```
+
+### Rendering your project's README.md
+
+GitHub READMEs often start with an HTML header and use `<details>` for long sections. Whitelist those tags and turn on heading IDs so `#install`-style links work:
+
+```javascript
+const readme = await (await fetch('README.md')).text();
+docs.innerHTML = quikdown(readme, {
+  heading_ids: true,
+  allow_unsafe_html: ['p', 'div', 'h1', 'img', 'a', 'picture', 'source',
+                      'details', 'summary', 'br', 'sub', 'sup', 'kbd']
+});
+```
+
+As on GitHub, a line that starts with a block-level tag such as `<p align="center">` or `<details>` begins an HTML block that runs to the next blank line, so it is not wrapped in a paragraph. Leave a blank line before markdown inside a block (`<details>`, a blank line, then the list).
 
 ## TypeScript
 
@@ -595,12 +619,12 @@ Quikdown overlaps with Markdown parsers, textarea-based Markdown editors, and la
 
 |  | Quikdown | marked | markdown-it | ProseMirror + Markdown |
 | --- | --- | --- | --- | --- |
-| Parser size | ~18 KB | ~40 KB | ~100 KB | ~200 KB+ |
-| Editor included | Yes, ~127.5 KB | No | No | Yes, large stack |
+| Parser size | ~21 KB | ~40 KB | ~100 KB | ~200 KB+ |
+| Editor included | Yes, ~137 KB | No | No | Yes, large stack |
 | Bidirectional Markdown ↔ HTML | Yes | No | No | Yes, with framework integration |
 | Rich fence rendering | Built into editor | Plugin/custom | Plugin/custom | Plugin/schema work |
 | Fence round-trip preservation | Yes | No | No | Custom implementation |
-| XSS-safe by default | Yes | No, opt-in | No, opt-in | Depends on schema |
+| XSS-safe by default | Yes | No, opt-in | Yes (`html: false` default) | Depends on schema |
 | Streaming-friendly | Yes | Yes | Yes | More complex |
 | Offline standalone build | Yes | N/A | N/A | Custom bundling |
 | Runtime deps, core parser | 0 | 0 | 0 | Many |
@@ -650,5 +674,5 @@ BSD 2-Clause — see [LICENSE.txt](LICENSE.txt).
 * [Documentation](docs/)
 * [Issues](https://github.com/deftio/quikdown/issues)
 * [Examples hub](https://deftio.github.io/quikdown/pages/examples/)
-* [examples/](examples/)  
+* [examples/](examples/)
 

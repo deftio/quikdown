@@ -15,9 +15,9 @@ The standalone editor bundles all fence-rendering libraries into a single file s
 | Vega + Vega-Lite + Vega-Embed | Data visualization charts | ~1.5 MB |
 | MathJax (tex-svg) | Math equation rendering | ~1.5 MB |
 | Natural Earth (110m + admin-1) | Offline vector basemap for GeoJSON maps (2 sibling `.topojson` files) | ~1 MB |
-| **quikdown editor** | Core editor + parser | ~128 KB |
+| **quikdown editor** | Core editor + parser | ~137 KB |
 
-**Total offline core (JS + basemap):** ≤ 9 MB uncompressed (~1.5 MB gzipped for JS alone)
+**Total offline core (JS + basemap):** ≤ 9 MB uncompressed (~2.1 MB gzipped for JS alone)
 
 The standalone bundle defaults `allowExternalFetch: false` — all rendering is local with no network requests. Pass `allowExternalFetch: true` to re-enable OSM tiles and CDN loads.
 
@@ -58,9 +58,9 @@ The standalone bundle defaults `allowExternalFetch: false` — all rendering is 
 
 ### API
 
-The standalone editor has the **exact same API** as the regular editor (`quikdown_edit.js`). All options, methods, and events work identically. The only difference is that fence-rendering libraries are pre-loaded instead of lazy-loaded from CDN.
+The standalone editor has the same API as the regular editor (`quikdown_edit.js`). All options, methods, and events work the same way. The differences are that fence-rendering libraries are bundled instead of lazy-loaded from a CDN, and `allowExternalFetch` defaults to `false`.
 
-See [API Reference](api-reference.md) for the full editor API.
+See the [editor documentation](quikdown-editor.md) for the full editor API.
 
 ## Building
 
@@ -78,15 +78,15 @@ The main build (`npm run build`) does NOT include the standalone bundle. To buil
 npm run build:all
 ```
 
-Release CI and `npm run release` always run **`build:all`**, **`verify:release`**, and **`test:standalone:e2e`** so the offline bundle cannot be omitted from a ship.
+`npm run release` always runs **`build:all`**, **`verify:release`**, and **`test:standalone:e2e`**, and the publish workflow runs **`build:all`**, so the offline bundle cannot be left out of a release.
 
 ## Release / CI
 
 | Step | What happens |
 |------|----------------|
 | `npm run release` | `build:all` → `verify:release` → `test:standalone:e2e` → `build:airgap` → `npm test` → auto-commit `dist/` |
-| PR / daily CI | `npm run build` + tests only — **no standalone build** |
-| `publish.yml` | `build:all`, `verify:release`, standalone smoke, npm publish, GitHub Release assets |
+| PR / push CI (`ci.yml`) | `npm run build` + tests, then a release dry run (`build:all`, air-gap zip, asset check) — no Playwright |
+| `publish.yml` | `build:all`, npm publish, GitHub Release assets |
 | npm publish | Standalone in `dist/` (`files: ["dist"]`) |
 | GitHub Release | `quikdown_edit_standalone.*.min.js`, `.gz`, and **`quikdown-airgap-vX.Y.Z.zip`** |
 
@@ -103,8 +103,8 @@ Use the standalone bundle when:
 
 Use the regular editor when:
 
-- **Bundle size matters** — the regular editor is about 128 KB; fence libraries are loaded on demand
-- **Most fences aren't used** — if your users only write text and code blocks, loading mermaid/leaflet/three.js upfront is waste
+- **Bundle size matters** — the regular editor is about 137 KB; fence libraries are loaded on demand
+- **Most fences aren't used** — if your users only write text and code blocks, loading mermaid/leaflet/three.js upfront is wasted download
 - **CDN is available** — lazy loading keeps the initial load small
 
 ## Supported Languages (highlight.js)

@@ -1,5 +1,56 @@
 # Release Notes
 
+## v1.3.4
+
+### Security
+- **HTML whitelist mode (`allow_unsafe_html: [...]` or `{...}`, and the editor's `'limited'` HTML mode): a whitelisted tag inside an image's alt text, an image source or a link destination could add an event handler.** These values were written into `alt="…"`, `src="…"` and `href="…"` without escaping their quotes, and by then whitelisted tags had been restored, so `![<b title=" onerror=alert(1) x">y</b>](zz)` produced `<img … alt="<b title=" onerror=alert(1) x">…">` with a working `onerror`. The quotes are now escaped and alt text drops tags. Affects `quikdown`, `quikdown_bd` and the editor in every release with whitelist mode (v1.2.11 to v1.3.3). Default mode and `allow_unsafe_html: true` (trusted input) were not affected.
+
+### Character references
+`&amp;`, `&copy;`, `&#169;` and `&#xA9;` in the markdown now show as the character, as in CommonMark and on GitHub. Before, `**[Docs &amp; Guide](…)**` displayed "Docs &amp; Guide" in the default and whitelist modes.
+
+- An `&` that starts something shaped like a reference is left for the browser to decode; every other `&` is escaped as before (`AT&T`, `a & b`, and unknown names such as `&bogus;` show as typed).
+- A reference never becomes markup: `&lt;script&gt;` shows the text `<script>`. URLs are checked after decoding, so `[x](&#106;avascript:…)` is blocked (`#`).
+- Code spans and code blocks show references literally, as before. `\&` is now a backslash escape, so `\&amp;` shows "&amp;".
+- New option `decode_entities` (default `true`). `decode_entities: false` shows references literally, as before this release. `quikdown_ast_html` takes the same option and now renders the same output as `quikdown()`.
+- `quikdown_bd.toMarkdown()` writes `\&` where text would read back as a reference. It takes a new `allow_unsafe_html` option (pass the value used to render): text that looks like a tag is then written as `\<…`, so text shown from `&lt;b&gt;` stays text after an edit. The editor passes its HTML mode.
+
+### HTML blocks ([#52](https://github.com/deftio/quikdown/issues/52))
+With `allow_unsafe_html` (`true` or a whitelist), a line that starts with a block-level tag now begins an HTML block that runs to the next blank line, as in CommonMark and on GitHub. Before, HTML was treated as paragraph text, so a typical README header rendered as invalid HTML:
+
+- `<p align="center">…</p>` became `<p><p align="center">…</p></p>`, which browsers show with an extra empty paragraph.
+- A line indented 4 spaces inside a block (`    <img …>`) became a code block.
+- A blank line inside `<details>` or `<div>` split it, leaving `</p><p>` inside the element.
+- `lazy_linefeeds` added `<br>` to every line of the block.
+
+Details:
+- A block starts at column 0 with `<tag` or `</tag` for a block-level tag (`p`, `div`, `details`, `summary`, `table`, `h1`–`h6`, `section`, …). A line holding only one complete tag (`<picture>`, `<img …>`) also starts a block after a blank line.
+- Blocks are not wrapped in `<p>`, and their lines are not read as headings, lists, tables or indented code. Markdown after a blank line inside a block is rendered as before.
+- Inline markdown on the lines of a block still applies (`<div>**bold**</div>` keeps its `<strong>`), so existing documents keep their formatting.
+- `<pre>`, `<script>`, `<style>`, `<textarea>` and `<!-- -->` stay raw up to their closing marker, across blank lines.
+- In whitelist mode only whitelisted tags can start a block; all other HTML is still escaped.
+- Default mode (`allow_unsafe_html: false`) is unchanged.
+
+### Fixes
+- **Paragraphs next to headings and rules are balanced.** A heading or `---` followed directly by a line that starts with a link, image or bold text (a title with badge links under it) left a stray `</p>`, which browsers render as an empty paragraph. `# A\ntext\n## B` left a `<p>` open, and a code fence straight after a heading was wrapped in `<p>`. A final pass now closes and opens paragraphs around block elements. Output that was already balanced is unchanged. This affects default mode as well.
+- **`heading_ids` slugs use the heading's visible text.** Ids no longer contain the letters of escaped characters (`Tom & Jerry` was `tom-amp-jerry`, now `tom-jerry`; quotes gave `quot`, apostrophes `39`), an internal placeholder for inline code (``Use `npm i` `` was `use-ic0`, now `use-npm-i`), or the URL of a link in the heading (`See [docs](https://x.y)` was `see-docs-https-x-y`, now `see-docs`). Ids of headings without these characters are unchanged.
+- **Link titles may contain `&`.** `[a](https://x.y "Tom & Jerry")` put the whole destination, title included, into `href`. A title after `<url>` (`[a](<https://x.y> "T")`) also failed. Both now give `href` and `title`.
+- **Link and image attributes were escaped twice.** `title`, `data-qd-text`, `data-qd-alt`, `data-qd-title` and `data-qd-src` showed `&amp;` for `&` and `&#39;` for an apostrophe. They are now escaped once.
+
+### Types
+- `QuikdownOptions.decode_entities`, `ASTHtmlOptions.decode_entities`, and `ToMarkdownOptions.fence_plugin` / `allow_unsafe_html`.
+
+### Docs
+- README: `allow_unsafe_html` and `decode_entities` in the options section, and a recipe for rendering a project's own README.md.
+- Security guide and API reference: the HTML block rules, the slug rule, and character references.
+
+### Site
+- Old addresses from before the move to `pages/` (`/edit/`, `/docs/`, `/examples/…`, `/downloads/`, `/frameworks/`, `qde.html`, `index-old.html`) are now redirects with a canonical link to the new page, instead of stale copies.
+- One sitemap, written to `sitemap.xml` and `pages/sitemap.xml`, now lists the example pages; dates come from git.
+- Open Graph and Twitter card tags on every page; descriptions for the two example pages that had none.
+
+### Credits
+- Diagnosis, fixes and tests by Claude Code (Anthropic).
+
 ## v1.3.3
 
 Fixes for the issues GitHub CodeQL code scanning reported when it was turned on for the repository.

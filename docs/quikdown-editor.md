@@ -1,6 +1,6 @@
 # Quikdown Editor Documentation
 
-Quikdown Editor is a drop-in markdown editor control that provides a complete editing experience with live preview, bidirectional editing, and plugin support.
+Quikdown Editor is a drop-in markdown editor control with live preview, bidirectional editing, and plugin support.
 
 ## Table of Contents
 
@@ -98,7 +98,7 @@ const editor = new QuikdownEditor('#editor', {
 | `debounceDelay` | number | `20` | Debounce delay in milliseconds for updates |
 | `placeholder` | string | `'Start typing markdown...'` | Placeholder text for empty editor |
 | `initialContent` | string | `''` | Initial markdown content |
-| `plugins` | object | `{}` | Built-in plugin configuration (legacy — prefer `preloadFences`) |
+| `plugins` | object | `{ highlightjs: false, mermaid: false }` | Built-in plugin configuration (legacy — prefer `preloadFences`) |
 | `preloadFences` | string \| array \| null | `null` | Preload fence libraries at construction (see below) |
 | `customFences` | object | `{}` | Custom fence handlers, `{ lang: (code, lang, info) => html }` |
 | `allowFenceArguments` | boolean | `true` | Use the first word of a fence info string (`js` in `js run #a`) to pick the renderer; `false` uses the whole string. See [Fence arguments](fences.md#fence-arguments) |
@@ -109,6 +109,11 @@ const editor = new QuikdownEditor('#editor', {
 | `enableComplexFences` | boolean | `true` | Enable complex fence rendering (mermaid, math, geojson, stl, etc.) |
 | `inline_styles` | boolean | `false` | Embed styles inline instead of using class-based CSS |
 | `onModeChange` | function | `null` | Callback when mode changes |
+| `allowUnsafeHTML` | `false` \| `'limited'` \| `true` | `false` | HTML passthrough: `false` escapes all HTML, `'limited'` allows the tags in `QuikdownEditor.SAFE_HTML_TAGS`, `true` passes all HTML through (see [`setAllowUnsafeHTML()`](#setallowunsafehtmlmode--getallowunsafehtml--cycleallowunsafehtml)) |
+| `showAllowUnsafeHTML` | boolean | `false` | Show the toolbar button that cycles the HTML mode |
+| `allowExternalFetch` | boolean | `true` | Let fence renderers fetch external resources (CDN scripts, map tiles). The standalone build defaults to `false` |
+| `reference_links` | boolean | `false` | Enable reference-style links (`[text][id]`) |
+| `footnotes` | boolean | `false` | Enable footnotes (`[^id]`) |
 | `lineNumbers` | boolean | `false` | Show line numbers beside the source pane (see [`setLineNumbers()`](#setlinenumbersenabled--getlinenumbers)) |
 | `shortcuts` | boolean | `true` | Keyboard shortcuts for the editor that has focus (see [Keyboard Shortcuts](#keyboard-shortcuts)) |
 | `mount` | string | `'replace'` | `'replace'` takes over the container; `'append'` adds the editor as a child and leaves the container's other content alone |
@@ -136,7 +141,7 @@ for GeoJSON, Three.js for STL, highlight.js for syntax highlighting) is
 fence, it fetches `mermaid.min.js` from the CDN; the first STL fence triggers
 the Three.js download; and so on.
 
-Lazy loading keeps the editor lightweight (~128 KB minified) but introduces a
+Lazy loading keeps the editor at ~137 KB minified but introduces a
 small "loading…" delay the first time each fence type is rendered. For demo
 pages, documentation sites, or apps where you know in advance which fence
 types you'll need, you can preload those libraries at construction time:
@@ -246,9 +251,9 @@ Removes all horizontal rules (---) from the markdown content.
 editor.removeHR();
 ```
 
-#### `copyRendered()`
+#### `copyRendered(output?)`
 
-Copies the rendered HTML content to clipboard as rich text. Converts math equations to images and GeoJSON maps to static images for better paste compatibility.
+Copies the rendered HTML content to the clipboard as rich text. Converts math equations to images and GeoJSON maps to static images so they paste into other applications. `output` is `'default'`, `'quikdown'` (full styling, including heading font weight) or `'stripped'` (minimal styling).
 
 ```javascript
 editor.copyRendered();
@@ -268,7 +273,7 @@ Sets the debounce delay for input updates (in milliseconds). Use 0 for instant u
 
 ```javascript
 editor.setDebounceDelay(0); // Instant updates
-editor.setDebounceDelay(300); // Default
+editor.setDebounceDelay(20);  // Default
 ```
 
 #### `undo()`
@@ -363,7 +368,7 @@ await editor.copy('markdown');
 
 #### `setAllowUnsafeHTML(mode)` / `getAllowUnsafeHTML()` / `cycleAllowUnsafeHTML()`
 
-Sets how raw HTML in the markdown is handled, and re-renders. `mode` is `false` (escape all HTML, the default), `'limited'` (allow a small set of safe tags), or `true` (pass HTML through). `cycleAllowUnsafeHTML()` steps to the next mode, as the optional toolbar button does (`showAllowUnsafeHTML: true`).
+Sets how raw HTML in the markdown is handled, and re-renders. `mode` is `false` (escape all HTML, the default), `'limited'` (allow the tags in `QuikdownEditor.SAFE_HTML_TAGS`), or `true` (pass HTML through). `cycleAllowUnsafeHTML()` steps to the next mode, as the optional toolbar button does (`showAllowUnsafeHTML: true`).
 
 ```javascript
 editor.setAllowUnsafeHTML('limited');
@@ -1232,20 +1237,19 @@ form.addEventListener('submit', (e) => {
 ### Multiple Editors
 
 ```javascript
-const editor1 = new QuikdownEditor('#editor1', {
-    mode: 'source',
-    theme: 'light'
-});
-
 const editor2 = new QuikdownEditor('#editor2', {
     mode: 'preview',
     theme: 'dark'
 });
 
-// Sync content between editors
-editor1.onChange = (markdown) => {
-    editor2.setMarkdown(markdown);
-};
+// Sync content between editors: pass onChange as an option
+const editor1 = new QuikdownEditor('#editor1', {
+    mode: 'source',
+    theme: 'light',
+    onChange: (markdown, html, meta) => {
+        if (meta.source === 'user') editor2.setMarkdown(markdown);
+    }
+});
 ```
 
 ### With Custom Styling
@@ -1289,7 +1293,6 @@ editor1.onChange = (markdown) => {
     <meta charset="UTF-8">
     <title>Quikdown Editor with MathJax</title>
     <!-- Load MathJax -->
-    <script src="https://polyfill.io/v3/polyfill.min.js?features=es6"></script>
     <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
     <style>
         body { margin: 20px; font-family: Arial, sans-serif; }
@@ -1394,15 +1397,13 @@ function fibonacci(n) {
 
 ## Browser Support
 
-Quikdown Editor supports all modern browsers:
+Quikdown Editor supports these browsers:
 
 - Chrome/Edge 88+
 - Firefox 78+
 - Safari 14+
 - iOS Safari 14+
 - Chrome for Android 88+
-
-For older browsers, use the UMD build which includes necessary polyfills.
 
 ## Troubleshooting
 
@@ -1462,23 +1463,11 @@ toolbar.appendChild(customBtn);
 ### Programmatic Content Manipulation
 
 ```javascript
-// Insert at cursor position
-const insertAtCursor = (text) => {
-    const textarea = editor.sourceTextarea;
-    const start = textarea.selectionStart;
-    const end = textarea.selectionEnd;
-    const value = textarea.value;
-    
-    textarea.value = value.substring(0, start) + text + value.substring(end);
-    textarea.selectionStart = textarea.selectionEnd = start + text.length;
-    
-    // Trigger update
-    textarea.dispatchEvent(new Event('input'));
-};
-
-// Usage
-insertAtCursor('**bold text**');
+// Insert at the caret, replacing the selection (works in either pane)
+editor.insertText('**bold text**');
 ```
+
+See [Selection and edits](#selection-and-edits) for `replaceRange()`, `setSelection()` and the rest of the host API.
 
 ## Performance Tips
 
@@ -1488,5 +1477,7 @@ insertAtCursor('**bold text**');
 4. **Memory Management**: Call `destroy()` when removing editors
 
 ## License
+
+BSD-2-Clause. See [LICENSE.txt](../LICENSE.txt).
 
 BSD 2-Clause License - see [LICENSE.txt](../LICENSE.txt) for details.

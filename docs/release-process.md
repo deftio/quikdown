@@ -2,14 +2,14 @@
 
 ## Overview
 
-Releases are automated. When a commit lands on `main` with a new version in `package.json`, CI creates the git tag, publishes to npm, and creates a GitHub Release. You just need to bump the version, get it onto main, and CI does the rest.
+Releases are automated. When a commit lands on `main` with a new version in `package.json`, CI publishes to npm, creates the git tag, and creates a GitHub Release. You bump the version, get it onto main, and CI does the rest.
 
 There are two ways to release:
 
-- **`npm run release`** — guided script that runs preflight checks, squash-merges your feature branch into main, and pushes. One command, fully automated. Best for solo maintainers.
+- **`npm run release`** — guided script that runs preflight checks, then (after you confirm) pushes your feature branch, opens a PR to main and enables squash auto-merge. Suited to solo maintainers.
 - **Manual PR workflow** — push the branch, create a PR via `gh pr create`, wait for CI, merge via `gh pr merge`. Better for teams or when you want a review step.
 
-Both end the same way: a push to main triggers CI which handles tagging and publishing.
+Both end the same way: a push to main triggers CI, which handles publishing and tagging.
 
 ## Option A: `npm run release`
 
@@ -19,20 +19,26 @@ From your feature branch with everything committed:
 npm run release
 ```
 
-The script will:
+The script (`tools/release.sh`) will:
 1. Verify you're on a feature branch (not main)
-2. Check for clean working tree
-3. Run **`build:all`** (core + **standalone offline editor**)
-4. Run **`verify:release`** (npm pack + standalone size/import checks)
-5. Run **`test:standalone:e2e`** (Playwright smoke on the bundled editor)
-6. Build **`quikdown-airgap-vX.Y.Z.zip`**
-7. Run unit tests (`npm test`)
-8. Auto-commit any badge/dist drift (including standalone bundles)
-9. Squash-merge into main and push
+2. Check for a clean working tree
+3. Check that the version is not already on npm or tagged (`tools/checkVersion.cjs`)
+4. Stamp the release notes: `## vX.Y.Z (unreleased)` in `docs/release-notes.md` becomes `## vX.Y.Z`
+5. Run **`build:all`** (core + **standalone offline editor**)
+6. Run **`verify:release`** (npm pack + standalone size/import checks)
+7. Run **`test:standalone:e2e`** (Playwright smoke on the bundled editor)
+8. Build **`quikdown-airgap-vX.Y.Z.zip`**
+9. Run unit tests (`npm test`)
+10. Run the full coverage pass (`build:coverage`, `test:e2e:coverage`, `coverage:merge`)
+11. Gzip the standalone bundles and check that every GitHub Release asset exists
+12. Auto-commit any badge/dist drift (including standalone bundles) to the feature branch
+13. Ask for confirmation, then push the branch, open a PR to main, and enable squash auto-merge (`gh pr merge --squash --auto`)
 
-**Normal dev / pre-commit does not build standalone.** Husky runs `lint` + `npm test` only. The ~60s standalone Rollup step runs here, in publish CI, and when you explicitly run `build:standalone`.
+`npm run release:no-playwright` (`SKIP_PLAYWRIGHT=1`) skips steps 7 and 10.
 
-CI takes over from there.
+**Normal dev / pre-commit does not build standalone.** Husky runs `lint` + `npm test` only. The ~60s standalone Rollup step runs here, in CI (`ci.yml` dry-runs the release steps, `publish.yml` builds the published files), and when you explicitly run `build:standalone`.
+
+CI takes over once the PR merges.
 
 ## Option B: Manual PR workflow
 
@@ -83,7 +89,7 @@ gh pr create \
 
 ### 5. Wait for CI, then merge
 
-CI runs the `build` job (lint, test, build verification). Branch protection requires this to pass.
+CI runs the `build` job (build, test, package and type checks, and a dry run of the release steps). Branch protection requires this to pass.
 
 ```bash
 # Check CI status
@@ -96,10 +102,10 @@ gh pr merge --squash
 ### 6. CI handles the rest
 
 After merge to main, CI automatically:
-1. Runs normal **`build`** + tests on the PR (no standalone — fast loop)
-2. On version bump: tags and triggers **`publish.yml`**
-3. **Publish workflow** runs **`build:all`**, **`verify:release`**, standalone Playwright smoke, unit tests, npm publish
-4. **GitHub Release** attaches standalone `.min.js`, `.gz`, **`quikdown-airgap-vX.Y.Z.zip`**, all `.d.ts` type definitions, and CSS themes
+1. Runs the **`build`** job again on the push to main
+2. If the tag `vX.Y.Z` does not exist yet, triggers **`publish.yml`** with that tag and the merge commit
+3. **Publish job** runs `npm ci`, **`build:all`**, `npm publish --provenance`, then creates and pushes the tag
+4. **Release job** rebuilds, builds the air-gap zip, gzips the standalone bundles, and creates the **GitHub Release** with the core and standalone `.min.js` bundles, the `.gz` files, **`quikdown-airgap-vX.Y.Z.zip`**, the `.d.ts` type definitions, the MCP module, and the CSS themes
 
 ### 7. Verify
 
@@ -113,13 +119,15 @@ npm view quikdown version
 
 ## If something goes wrong
 
-### Publish job failed after tagging
+### Publish job failed
 
-The tag exists but npm/GitHub Release didn't happen. Use the manual fallback:
+The publish job creates the tag only after `npm publish` succeeds, so a failed publish leaves no tag. Rerun it against the merge commit:
 
 ```bash
-gh workflow run publish.yml -f tag=v1.2.5
+gh workflow run publish.yml -f tag=v1.2.5 -f sha=<merge-commit-sha>
 ```
+
+If npm publish and tagging succeeded but the release job failed, rerun only the failed job (`gh run rerun <run-id> --failed`); running the whole workflow again would try to publish the same version to npm.
 
 ### Pre-commit hook is too slow
 
@@ -131,25 +139,24 @@ git commit --no-verify -m "wip: temporary"
 
 ### Version already exists on npm
 
-`tools/checkVersion.cjs` catches this before tagging. Bump to the next version and try again.
+`npm run release` runs `tools/checkVersion.cjs`, which stops if the version is already on npm or tagged. Bump to the next version and try again.
 
 ## What CI does (detail)
 
 | When | What runs |
 |------|-----------|
-| **PR / push (ci.yml)** | `npm run build`, `npm test`, dist + `.d.ts` file checks, `verify:package` — **no standalone** |
-| **PR e2e-smoke (ci.yml)** | `@smoke`-tagged Playwright tests — **blocking** (editor init, content editing, HTML whitelist, BD sync) |
-| **PR e2e (ci.yml)** | Full Playwright suite — **non-blocking** (`continue-on-error: true`) |
+| **PR / push to main (ci.yml `build`)** | `npm run build`, `npm test`, dist + `.d.ts` file checks, `verify:package`, `verify:types`, then a release dry run: `build:all`, air-gap zip, gzip, release-asset check. No Playwright |
+| **Push to main (ci.yml `trigger-publish`)** | If tag `vX.Y.Z` is new, runs `publish.yml` |
 | **Pre-commit (husky)** | `lint`, `npm test` — **no standalone, no build** |
-| **`npm run release` (local)** | `build:all`, `verify:release`, `test:standalone:e2e`, air-gap zip, `npm test` |
-| **publish.yml** | Same release gates + npm publish + GitHub Release assets (bundles + `.d.ts` + CSS + air-gap zip) |
+| **`npm run release` (local)** | Version check, `build:all`, `verify:release`, `test:standalone:e2e`, air-gap zip, `npm test`, e2e coverage, release-asset check |
+| **publish.yml** | `build:all`, npm publish, tag, then GitHub Release assets (bundles + `.d.ts` + MCP + CSS + air-gap zip). It does not run tests or `verify:release`; those gates run before merge |
 
 ### Verification scripts
 
 | Script | What it checks | When it runs |
 |--------|---------------|-------------|
 | `npm run verify:package` | All `exports.types` paths exist, npm pack dry-run | Every PR (ci.yml) |
-| `npm run verify:release` | `verify:package` + standalone bundle size/imports + npm pack | `release.sh` + `publish.yml` |
+| `npm run verify:release` | `verify:package` + standalone bundle size/imports + npm pack | `release.sh` |
 | `npm run verify:types` | Installs the `npm pack` tarball into a temp project; type-checks ESM and CommonJS consumers (bundler, preserve, nodenext) and loads every entry point via `import` and `require` | Every PR (ci.yml) |
 
 ### Standalone (offline) editor
@@ -168,4 +175,4 @@ The **`quikdown_edit_standalone`** bundle (~7.6 MB / ~2.1 MB gzipped) ships on e
 
 - `main` requires the `build` status check to pass before merge
 - Direct pushes to `main` are discouraged — use PRs
-- `v*` tags are created by CI, not manually
+- `v*` tags are created by `publish.yml`, not manually
