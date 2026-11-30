@@ -1,6 +1,6 @@
 # Release Notes
 
-## v1.3.5 (unreleased)
+## v1.3.5
 
 ### Security
 - **HTML whitelist mode (`allow_unsafe_html: [...]` or `{...}`, and the editor's `'limited'` HTML mode): an HTML comment that a browser ends early let the HTML after it through.** Comments were passed through whole, up to the first `-->`. A browser also ends a comment at `--!>`, and straight away for `<!-->` and `<!--->`, so in `text <!-- x --!><img src=x onerror=alert(1)> -->` the `<img>` ran with its `onerror`, even with only `['b']` whitelisted. A comment is now passed through only when a browser would end it at the same `-->`; the other forms stay text and are escaped. Affects `quikdown`, `quikdown_bd` and the editor from v1.2.11 to v1.3.4. Default mode and `allow_unsafe_html: true` (trusted input) were not affected.
