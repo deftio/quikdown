@@ -25,7 +25,7 @@ jobs:
         language: [ javascript-typescript, actions ]
     steps:
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
 
       # CodeQL is pinned so CI runs the same queries as `npm run codeql`
       # (tools/codeqlLocal.cjs checks the local CLI against this version).
