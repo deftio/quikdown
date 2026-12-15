@@ -1,6 +1,6 @@
 # Release Notes
 
-## v1.3.6 (unreleased)
+## v1.3.6
 
 No changes to the parser, `quikdown_bd` or the editor API. This release brings the libraries the editor uses up to date, which raises the browser requirements of the standalone editor (see below).
 
