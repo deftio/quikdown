@@ -142,9 +142,7 @@ function checkTypeScriptDefinitions() {
 function checkStandaloneBundle() {
   console.log('\n── Standalone editor bundle (offline / air-gapped) ──');
   const required = [
-    'dist/quikdown_edit_standalone.esm.js',
     'dist/quikdown_edit_standalone.esm.min.js',
-    'dist/quikdown_edit_standalone.umd.js',
     'dist/quikdown_edit_standalone.umd.min.js',
     'dist/basemap_countries_110m.topojson',
     'dist/basemap_admin1_lines.topojson',

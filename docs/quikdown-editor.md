@@ -944,7 +944,7 @@ Bob|25|London
 ```json
 {
   "name": "QuikDown",
-  "version": "1.2.22",
+  "version": "1.3.7",
   "features": ["markdown", "preview", "plugins"]
 }
 ```

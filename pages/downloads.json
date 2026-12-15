@@ -15,9 +15,9 @@
     "size": 21409,
     "format": "ESM",
     "minified": true,
-    "sri": "sha384-PKo6hbzbr/k6Hc+W7Vd5qni6ya0Nf6kg7qvadRg7hlMRDUvEpTyvRJoyt+DF17AX",
+    "sri": "sha384-E5Z3U6cjyjjKcPcM4P3EE0W1kbQLwM5eZnBnEDa68mvZrPhn5JoTWf4kpifDfdc8",
     "gzFile": "quikdown.esm.min.js.gz",
-    "gzSize": 8403
+    "gzSize": 8404
   },
   {
     "file": "quikdown.umd.js",
@@ -30,9 +30,9 @@
     "size": 21631,
     "format": "UMD",
     "minified": true,
-    "sri": "sha384-O9Ft+3KUnCP6cnE4kmfrCJwxTohb04SYpZSjQGLto9IRLPDZ3iHETNSmsh79yDFz",
+    "sri": "sha384-ZZvDk2zGD8RSCZf2Qn6v8RLGipFpZ8QGNFxPgriiWpZX1e9eRqnzmzcqgB5xuqFy",
     "gzFile": "quikdown.umd.min.js.gz",
-    "gzSize": 8474
+    "gzSize": 8475
   },
   {
     "file": "quikdown_ast.d.ts",
@@ -50,9 +50,9 @@
     "size": 7239,
     "format": "ESM",
     "minified": true,
-    "sri": "sha384-lcWRlGYaenedPejU0Sg3NZp7bEZ+iC51dK0HrBPUzSOMT3rSlVcaEjFMJ6JYjPBy",
+    "sri": "sha384-TNHclGHeOODojVOEXp3JXlmsbCG2aQVaTwlCTsWkaJZToh1dqmvCTw41U6aXkbwu",
     "gzFile": "quikdown_ast.esm.min.js.gz",
-    "gzSize": 2858
+    "gzSize": 2859
   },
   {
     "file": "quikdown_ast.umd.js",
@@ -65,9 +65,9 @@
     "size": 7465,
     "format": "UMD",
     "minified": true,
-    "sri": "sha384-V1Ny2szedZ0Zj9RA0H257o3Ck4xCry2B7NNb6pogO4g+Do7oLkSLxfem7Z2OisM7",
+    "sri": "sha384-DmFRbs6B8Gwc8bpaleJ1o5r0yuHJyQYyNDvIrH3mD//RFvV5XvQ3ujkRyJzkVLXz",
     "gzFile": "quikdown_ast.umd.min.js.gz",
-    "gzSize": 2940
+    "gzSize": 2941
   },
   {
     "file": "quikdown_ast_html.d.ts",
@@ -85,7 +85,7 @@
     "size": 15599,
     "format": "ESM",
     "minified": true,
-    "sri": "sha384-+XLwHdizRURoaUePTLkfB6MkRnd9KxVAcbrYbyeJgW0prLNjtpNtnhcjbBCnjIB7",
+    "sri": "sha384-xeQRktRLxgvIrXNcEB+JN+TCF4rPVcFYPlCGoBoZW/DpUttPmJnFqQfOtzvBVL/m",
     "gzFile": "quikdown_ast_html.esm.min.js.gz",
     "gzSize": 5745
   },
@@ -100,7 +100,7 @@
     "size": 15830,
     "format": "UMD",
     "minified": true,
-    "sri": "sha384-JfL96jLRnar7HZXZd7E5JPjfa92/eOQTPlOblngCAjdWLxw04lSEPNN4MZQyZIHz",
+    "sri": "sha384-PYJZqFxnD2uf/PrYCXksYw+9GxaTrQ/TloRHSgyx926FtLMz27KFqqfoGqy+g07J",
     "gzFile": "quikdown_ast_html.umd.min.js.gz",
     "gzSize": 5825
   },
@@ -120,7 +120,7 @@
     "size": 27785,
     "format": "ESM",
     "minified": true,
-    "sri": "sha384-WNFWuILH7VtEZiEOtSEUmSt1jazgYhHY338KJ8xqpAUVCP97LJWhIgGsKKCNx0c7",
+    "sri": "sha384-zjUKQokmYoss1mZBTDufAK3gIkGU0mvxit21XCG+Acg7eJF+PWR8+rk45YFTXjrn",
     "gzFile": "quikdown_bd.esm.min.js.gz",
     "gzSize": 10325
   },
@@ -135,7 +135,7 @@
     "size": 28010,
     "format": "UMD",
     "minified": true,
-    "sri": "sha384-sIaWS/dR+b85NXb+/KH5O8NXVraqH6n2A2Wzul+2EVNsFaTJgobfVea766vJnZBd",
+    "sri": "sha384-0geWDTLdZh1N15Ajlh0ApS0dfb5/hOCINn9EH+342zduGapJBfxmvvB0h62FZ8J/",
     "gzFile": "quikdown_bd.umd.min.js.gz",
     "gzSize": 10400
   },
@@ -152,33 +152,33 @@
   },
   {
     "file": "quikdown_edit.esm.js",
-    "size": 372794,
+    "size": 372808,
     "format": "ESM",
     "minified": false
   },
   {
     "file": "quikdown_edit.esm.min.js",
-    "size": 139880,
+    "size": 139894,
     "format": "ESM",
     "minified": true,
-    "sri": "sha384-W+sEdCdKVA48KT4D+Njz2ZHTe4pnnx0qZaTO+P4gpKllELBfu2Oesvm00WA4WZpA",
+    "sri": "sha384-FJMytcG0sJkwF7JlpemjGamUr6Jhl8HYyUJMT6XYxr5n13MGfQhCN0kODb6J3oK7",
     "gzFile": "quikdown_edit.esm.min.js.gz",
-    "gzSize": 39149
+    "gzSize": 39162
   },
   {
     "file": "quikdown_edit.umd.js",
-    "size": 403396,
+    "size": 403410,
     "format": "UMD",
     "minified": false
   },
   {
     "file": "quikdown_edit.umd.min.js",
-    "size": 140160,
+    "size": 140174,
     "format": "UMD",
     "minified": true,
-    "sri": "sha384-c2gHN70JHA9NBJYUKWnE1AaLT6UyIrhp0IPau8Td87j11dN02/cUVIF7Pws0An4j",
+    "sri": "sha384-HlGO36wbn19W8oxHqtmhAL4Pv/aq1Ot1FgWWu0mYT3k3gCe3VS7achMN00HmoHFf",
     "gzFile": "quikdown_edit.umd.min.js.gz",
-    "gzSize": 39231
+    "gzSize": 39244
   },
   {
     "file": "quikdown_edit_standalone.d.ts",
@@ -186,34 +186,22 @@
     "type": "types"
   },
   {
-    "file": "quikdown_edit_standalone.esm.js",
-    "size": 18599192,
-    "format": "ESM",
-    "minified": false
-  },
-  {
     "file": "quikdown_edit_standalone.esm.min.js",
-    "size": 10668899,
+    "size": 10668852,
     "format": "ESM",
     "minified": true,
-    "sri": "sha384-EbRpunAgBTyd6/eFIxAyrP08/vQBls3BlGzzlzlxQIMVjKL6vyEy52M1W9xCUm4q",
+    "sri": "sha384-fJWIwu0k4foIa4/T+J/e3EGd/zKB7o8a12Ltx6l3oVAPpAmtpEEX5v3bdr6ky6y7",
     "gzFile": "quikdown_edit_standalone.esm.min.js.gz",
-    "gzSize": 2991695
-  },
-  {
-    "file": "quikdown_edit_standalone.umd.js",
-    "size": 18995443,
-    "format": "UMD",
-    "minified": false
+    "gzSize": 2991659
   },
   {
     "file": "quikdown_edit_standalone.umd.min.js",
-    "size": 10670564,
+    "size": 10670517,
     "format": "UMD",
     "minified": true,
-    "sri": "sha384-KaGBqkwfzehQED9J/zgrBECns5m73qplCmNWUCeerVDlarGLkZVuWFV9FkHaBanh",
+    "sri": "sha384-TzjjA3Mh4NOjr6efau7rQXtjE88LSVG/rWKnjO4VBGdzECRyhFVpRE9V4TQSbP0S",
     "gzFile": "quikdown_edit_standalone.umd.min.js.gz",
-    "gzSize": 2992096
+    "gzSize": 2992066
   },
   {
     "file": "quikdown_json.d.ts",
@@ -231,7 +219,7 @@
     "size": 7483,
     "format": "ESM",
     "minified": true,
-    "sri": "sha384-N+r4KpzrBPjw/Rn/q6qzJWDaOoolxCuy/yrX7hGUwgdK6lK44Cy6AYlXiU7h7niu",
+    "sri": "sha384-mkgzkb+1NVezqYXxhFe5AH6n7t5J21BjRIyI/c8W+x0IuK+CBqvfd01o/Qdt2EPh",
     "gzFile": "quikdown_json.esm.min.js.gz",
     "gzSize": 2933
   },
@@ -246,7 +234,7 @@
     "size": 7710,
     "format": "UMD",
     "minified": true,
-    "sri": "sha384-3uGe0Vhd3eF2RdPqwFaoI7MrgpssFCTY3lBTEBb61xC8ozlhufxE4jxYFnp+2BBq",
+    "sri": "sha384-7bds1n7TwG8/Gu60LexFhBmJhfW9C+bUVCXEbVJI0wJJVgfEqM4pMGcfR5EPxfwV",
     "gzFile": "quikdown_json.umd.min.js.gz",
     "gzSize": 3013
   },
@@ -277,9 +265,9 @@
     "size": 9024,
     "format": "ESM",
     "minified": true,
-    "sri": "sha384-p7fAdtYwn0NST81eQKw8IakfU8nFbi9nt4PdmHdnkNajobkfCfH52GzKJ+bCPS3Y",
+    "sri": "sha384-wQ6FeMcFDi7i6LtE1iQSqSxmx28jYh6s69d5GFbVCAlTJ8nCMPFy1kJjG3jACTY7",
     "gzFile": "quikdown_yaml.esm.min.js.gz",
-    "gzSize": 3358
+    "gzSize": 3359
   },
   {
     "file": "quikdown_yaml.umd.js",
@@ -292,8 +280,8 @@
     "size": 9251,
     "format": "UMD",
     "minified": true,
-    "sri": "sha384-Nm0bF1xk3VDIF+vx3NyOuc2ZSKBPwMS4+OHdPsoV9JlCo7Ll1GJ1NHYPXsk5X+ha",
+    "sri": "sha384-gjVzRVh3MIXQXwNskMgaNbE//G2wsyCXVXpInGxrdPArhUgfKh3NJkFVOeKkaFg6",
     "gzFile": "quikdown_yaml.umd.min.js.gz",
-    "gzSize": 3436
+    "gzSize": 3437
   }
 ]

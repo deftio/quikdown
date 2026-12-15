@@ -100,10 +100,10 @@ afterEach(() => {
 // ───────────────────────── loadPlugins ─────────────────────────
 
 describe('loadPlugins', () => {
-    const HLJS = 'https://unpkg.com/@highlightjs/cdn-assets/highlight.min.js';
-    const HLJS_LIGHT = 'https://unpkg.com/@highlightjs/cdn-assets/styles/github.min.css';
-    const HLJS_DARK = 'https://unpkg.com/@highlightjs/cdn-assets/styles/github-dark.min.css';
-    const MERMAID = 'https://unpkg.com/mermaid/dist/mermaid.min.js';
+    const HLJS = 'https://unpkg.com/@highlightjs/cdn-assets@11/highlight.min.js';
+    const HLJS_LIGHT = 'https://unpkg.com/@highlightjs/cdn-assets@11/styles/github.min.css';
+    const HLJS_DARK = 'https://unpkg.com/@highlightjs/cdn-assets@11/styles/github-dark.min.css';
+    const MERMAID = 'https://unpkg.com/mermaid@12/dist/mermaid.min.js';
     const THREE = 'https://unpkg.com/three@0.147.0/build/three.min.js';
     const ABCJS = 'https://cdn.jsdelivr.net/npm/abcjs@6/dist/abcjs-basic-min.js';
     const VEGA = [

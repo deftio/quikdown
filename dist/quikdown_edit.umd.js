@@ -1,6 +1,6 @@
 /**
  * Quikdown Editor - Drop-in Markdown Parser
- * @version 1.3.6
+ * @version 1.3.7
  * @license BSD-2-Clause
  * @copyright DeftIO 2025
  */
@@ -265,7 +265,7 @@
     // ────────────────────────────────────────────────────────────────────
 
     /** Build-time version stamp (injected by tools/updateVersion) */
-    const quikdownVersion = '1.3.6';
+    const quikdownVersion = '1.3.7';
 
     /** CSS class prefix used for all generated elements */
     const CLASS_PREFIX = 'quikdown-';
@@ -4712,7 +4712,7 @@
 
 
     /** Build-time version stamp (injected by rollup replaceVersion plugin) */
-    const quikdownEditorVersion = '1.3.6';
+    const quikdownEditorVersion = '1.3.7';
 
     // Private-use characters that mark a selection's two ends while it is
     // carried between the rendered pane and the markdown source.
@@ -4860,13 +4860,13 @@
     const FENCE_LIBRARIES = {
         highlightjs: {
             check: () => typeof window.hljs !== 'undefined',
-            script: 'https://unpkg.com/@highlightjs/cdn-assets/highlight.min.js',
-            css: 'https://unpkg.com/@highlightjs/cdn-assets/styles/github.min.css',
-            cssDark: 'https://unpkg.com/@highlightjs/cdn-assets/styles/github-dark.min.css'
+            script: 'https://unpkg.com/@highlightjs/cdn-assets@11/highlight.min.js',
+            css: 'https://unpkg.com/@highlightjs/cdn-assets@11/styles/github.min.css',
+            cssDark: 'https://unpkg.com/@highlightjs/cdn-assets@11/styles/github-dark.min.css'
         },
         mermaid: {
             check: () => typeof window.mermaid !== 'undefined',
-            script: 'https://unpkg.com/mermaid/dist/mermaid.min.js',
+            script: 'https://unpkg.com/mermaid@12/dist/mermaid.min.js',
             afterLoad: () => {
                 if (window.mermaid) window.mermaid.initialize({ startOnLoad: false });
             }
@@ -6396,7 +6396,7 @@
             this.lazyLoadLibrary(
                 'DOMPurify',
                 () => window.DOMPurify,
-                'https://unpkg.com/dompurify/dist/purify.min.js'
+                'https://unpkg.com/dompurify@3/dist/purify.min.js'
             ).then(loaded => {
                 if (loaded) {
                     const element = document.getElementById(id);

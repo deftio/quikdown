@@ -544,7 +544,7 @@ Gadget | 1 | 24.50
 {
   "name": "quikdown",
   "features": ["parser", "editor", "mcp"],
-  "version": "1.2.22"
+  "version": "1.3.7"
 }
 ```
 ````

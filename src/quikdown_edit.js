@@ -157,13 +157,13 @@ const scriptLoads = new Map();
 const FENCE_LIBRARIES = {
     highlightjs: {
         check: () => typeof window.hljs !== 'undefined',
-        script: 'https://unpkg.com/@highlightjs/cdn-assets/highlight.min.js',
-        css: 'https://unpkg.com/@highlightjs/cdn-assets/styles/github.min.css',
-        cssDark: 'https://unpkg.com/@highlightjs/cdn-assets/styles/github-dark.min.css'
+        script: 'https://unpkg.com/@highlightjs/cdn-assets@11/highlight.min.js',
+        css: 'https://unpkg.com/@highlightjs/cdn-assets@11/styles/github.min.css',
+        cssDark: 'https://unpkg.com/@highlightjs/cdn-assets@11/styles/github-dark.min.css'
     },
     mermaid: {
         check: () => typeof window.mermaid !== 'undefined',
-        script: 'https://unpkg.com/mermaid/dist/mermaid.min.js',
+        script: 'https://unpkg.com/mermaid@12/dist/mermaid.min.js',
         afterLoad: () => {
             if (window.mermaid) window.mermaid.initialize({ startOnLoad: false });
         }
@@ -1693,7 +1693,7 @@ class QuikdownEditor {
         this.lazyLoadLibrary(
             'DOMPurify',
             () => window.DOMPurify,
-            'https://unpkg.com/dompurify/dist/purify.min.js'
+            'https://unpkg.com/dompurify@3/dist/purify.min.js'
         ).then(loaded => {
             if (loaded) {
                 const element = document.getElementById(id);

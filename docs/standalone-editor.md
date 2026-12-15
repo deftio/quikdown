@@ -29,9 +29,9 @@ The standalone bundle defaults `allowExternalFetch: false` — all rendering is 
 | `quikdown_edit_standalone.umd.min.js` | UMD (minified) | Script tag, any environment |
 | `basemap_countries_110m.topojson` | TopoJSON | Country fills (keep next to JS) |
 | `basemap_admin1_lines.topojson` | TopoJSON | State/province borders (keep next to JS) |
-| `quikdown_edit_standalone.esm.js` | ES Module | Development / debugging |
-| `quikdown_edit_standalone.umd.js` | UMD | Development / debugging |
 | `THIRD_PARTY_LICENSES.txt` | Text | License notices for the bundled libraries (ship it with the bundle) |
+
+Only minified builds are published, without source maps. For a readable bundle, build from source: change `standalonePlugins(true)` to `standalonePlugins(false)` in `rollup.config.standalone.js` (and add `sourcemap: true` to the output if you want maps), then run `npm run build:standalone`. The air-gap zip is attached to each GitHub release; it is not in the npm package.
 
 ## Browser Requirements
 
@@ -41,7 +41,7 @@ These come from mermaid 12, which requires ES2024. Because every library is in o
 
 ## Third-Party Licenses
 
-The bundle contains about 100 npm packages besides quikdown (mermaid, MathJax, Vega, Three.js, Leaflet and their dependencies), each under its own license, mostly MIT, ISC, BSD and Apache-2.0. `THIRD_PARTY_LICENSES.txt` lists every bundled package and version with its license text. It is generated from the bundle's source map at build time (`tools/buildThirdPartyLicenses.cjs`) and ships in the npm package `dist/`, the air-gap zip and the GitHub release. If you redistribute the standalone bundle, redistribute this file with it.
+The bundle contains about 100 npm packages besides quikdown (mermaid, MathJax, Vega, Three.js, Leaflet and their dependencies), each under its own license, mostly MIT, ISC, BSD and Apache-2.0. `THIRD_PARTY_LICENSES.txt` lists every bundled package and version with its license text. It is generated at build time from the list of modules in the bundle (`tools/buildThirdPartyLicenses.cjs`) and ships in the npm package `dist/`, the air-gap zip and the GitHub release. If you redistribute the standalone bundle, redistribute this file with it.
 
 One bundled package is not permissively licensed: elkjs (mermaid's layout engine) is under `EPL-2.0 OR GPL-3.0-or-later`, and is distributed here under EPL-2.0. EPL-2.0 requires that recipients can obtain its source code; the license file says where.
 

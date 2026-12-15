@@ -1,5 +1,33 @@
 # Release Notes
 
+## v1.3.7
+
+A follow-up to v1.3.6. No changes to the parser, `quikdown_bd` or the editor API. Checking v1.3.6 after it was published turned up three things worth fixing straight away:
+- `npm install quikdown` downloaded 107 MB, almost all of it files nobody installs the package for. It had grown by about 5 MB with every release.
+- The editor loaded mermaid, DOMPurify and highlight.js from a CDN without a version, so users silently got each new major version (mermaid 12, with its higher browser requirements, arrived that way in September 2026).
+- A dependency update could pass CI on its pull request and only fail at release time, as mermaid 12 did on the standalone bundle's size limit.
+
+### Editor: CDN libraries pinned
+- The editor now loads `mermaid@12`, `dompurify@3` and `@highlightjs/cdn-assets@11` from the CDN. Before, these URLs named no version, so users got whatever was newest, including new major versions with different browser requirements. Each CDN library now names the same major version (or exact version) that the standalone bundle uses.
+
+### Smaller npm package
+The npm package was 107 MB to download (206 MB unpacked), because `dist/` held air-gap zips for every release since v1.2.14 and the unminified standalone builds with source maps.
+- Air-gap zips are no longer in the npm package or the repository. Each release's zip is attached to its GitHub release, as before. (v1.2.14 never had a GitHub release; its zip remains in git history.)
+- The standalone editor is now published minified only (`quikdown_edit_standalone.esm.min.js`, `.umd.min.js`), without source maps. `quikdown_edit_standalone.esm.js`, `.umd.js` and the two `.min.js.map` files are removed. For a readable bundle, build from source (see `docs/standalone-editor.md`).
+- `quikdown/edit-standalone` now resolves to `quikdown_edit_standalone.esm.min.js`. Same API, minified.
+- The license list for `THIRD_PARTY_LICENSES.txt` now comes from a module list written by the standalone build, not from the source map.
+
+### Checks
+- New test (`tests/quikdown_edit_cdn_versions.test.js`): every CDN URL in the editor must name a version that matches the library's devDependency (same major for `@6`-style pins, same version for full pins). Dependabot cannot see these URLs; a Dependabot update to a bundled library now fails this test until the URL is updated too. The one exception is three.js, held at 0.147.0 because later releases dropped the browser build the CDN loader uses.
+- CI now runs `checkStandalone` (bundle size limits and `THIRD_PARTY_LICENSES.txt` coverage) on every pull request, not only at release time.
+- GitHub Actions: `actions/checkout` v7 and `actions/setup-node` v7 (#57).
+
+### Docs
+- Version numbers in examples updated: the MCP `initialize` response in `docs/quikdown-mcp.md`, sample JSON in `docs/fences.md` and `docs/quikdown-editor.md`, and `examples/qde/quikdown-editor-cdn.html`, which loaded quikdown 1.0.5 from unpkg and now loads `quikdown@1`.
+
+### Credits
+- npm package size reduction, CDN version pinning, the CDN version test and the CI check by Claude Code (Anthropic).
+
 ## v1.3.6
 
 No changes to the parser, `quikdown_bd` or the editor API. This release brings the libraries the editor uses up to date, which raises the browser requirements of the standalone editor (see below).

@@ -147,7 +147,7 @@ describe('renderHTML', () => {
         await editor.setMarkdown(fence('html', '<i>later</i>'));
 
         const container = preview('.qde-html-container');
-        expect(appended.map(el => el.src)).toEqual(['https://unpkg.com/dompurify/dist/purify.min.js']);
+        expect(appended.map(el => el.src)).toEqual(['https://unpkg.com/dompurify@3/dist/purify.min.js']);
         expect(container.querySelector('pre').textContent).toBe('<i>later</i>');
         expect(container.querySelector('i')).toBeNull();
 
