@@ -5,7 +5,8 @@
  * The standalone bundle (and the air-gap zip) includes code from many npm
  * packages. Their licenses require the notices to travel with the code, so
  * this writes dist/THIRD_PARTY_LICENSES.txt from what was actually bundled:
- * every package that appears in the bundle's source map, with the license
+ * every package with code in the bundle (tmp/standalone-modules.json, written
+ * by the module-list plugin in rollup.config.standalone.js), with the license
  * and NOTICE files from that package. Packages with identical license text
  * share one copy.
  *
@@ -18,7 +19,7 @@ const fs = require('fs');
 const path = require('path');
 
 const ROOT = path.join(__dirname, '..');
-const MAP = path.join(ROOT, 'dist', 'quikdown_edit_standalone.esm.min.js.map');
+const MODULES = path.join(ROOT, 'tmp', 'standalone-modules.json');
 const OUT = path.join(ROOT, 'dist', 'THIRD_PARTY_LICENSES.txt');
 const pkg = require(path.join(ROOT, 'package.json'));
 
@@ -36,7 +37,7 @@ const EXTRA_NOTES = {
   ],
 };
 
-/** Data files shipped next to the bundle (not in the source map). */
+/** Data files shipped next to the bundle (not in the module list). */
 const DATA_NOTICES = [
   [
     'Basemap data (basemap_countries_110m.topojson, basemap_admin1_lines.topojson)',
@@ -49,9 +50,9 @@ const DATA_NOTICES = [
 
 /** Package directories (relative to ROOT) bundled into the standalone editor. */
 function bundledPackageDirs() {
-  const map = JSON.parse(fs.readFileSync(MAP, 'utf8'));
+  const modules = JSON.parse(fs.readFileSync(MODULES, 'utf8'));
   const dirs = new Set();
-  for (const src of map.sources) {
+  for (const src of modules) {
     const i = src.lastIndexOf('node_modules/');
     if (i < 0) continue;
     const parts = src.slice(i + 'node_modules/'.length).split('/');
@@ -69,8 +70,8 @@ function licenseFiles(dir) {
 }
 
 function main() {
-  if (!fs.existsSync(MAP)) {
-    console.error('buildThirdPartyLicenses: run the standalone build first (source map missing)');
+  if (!fs.existsSync(MODULES)) {
+    console.error('buildThirdPartyLicenses: run the standalone build first (tmp/standalone-modules.json missing)');
     process.exit(1);
   }
 

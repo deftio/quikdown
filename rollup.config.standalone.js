@@ -4,11 +4,13 @@
  * Bundles ALL fence-rendering libraries into a single file:
  *   highlight.js, mermaid, DOMPurify, Leaflet, Three.js
  *
- * Produces 4 files:
- *   dist/quikdown_edit_standalone.esm.js       (unminified ESM)
+ * Produces 2 files (minified only; no source maps, to keep the npm package
+ * small — build from source for a readable bundle):
  *   dist/quikdown_edit_standalone.esm.min.js   (minified ESM)
- *   dist/quikdown_edit_standalone.umd.js       (unminified UMD)
  *   dist/quikdown_edit_standalone.umd.min.js   (minified UMD)
+ *
+ * Also writes tmp/standalone-modules.json, the list of bundled modules, which
+ * tools/buildThirdPartyLicenses.cjs and tools/checkStandalone.cjs read.
  *
  * Run:  npx rollup -c rollup.config.standalone.js
  * Or:   npm run build:standalone
@@ -20,7 +22,8 @@ import terser from '@rollup/plugin-terser';
 import polyfillNode from 'rollup-plugin-polyfill-node';
 import postcss from 'rollup-plugin-postcss';
 import json from '@rollup/plugin-json';
-import { readFileSync } from 'fs';
+import { readFileSync, writeFileSync, mkdirSync } from 'fs';
+import { relative } from 'path';
 
 const pkg = JSON.parse(readFileSync('./package.json', 'utf-8'));
 
@@ -44,6 +47,24 @@ const replaceVersion = () => ({
             code: code.replace(/'__QUIKDOWN_VERSION__'/g, `'${pkg.version}'`),
             map: null
         };
+    }
+});
+
+// Record which modules ended up in the bundle (with code), for the license file.
+const moduleList = () => ({
+    name: 'module-list',
+    generateBundle(_options, bundle) {
+        const ids = new Set();
+        for (const chunk of Object.values(bundle)) {
+            if (chunk.type !== 'chunk') continue;
+            for (const [id, info] of Object.entries(chunk.modules)) {
+                if (info.renderedLength > 0 && !id.startsWith('\0')) {
+                    ids.add(relative(process.cwd(), id).split('\\').join('/'));
+                }
+            }
+        }
+        mkdirSync('tmp', { recursive: true });
+        writeFileSync('tmp/standalone-modules.json', JSON.stringify([...ids].sort(), null, 1) + '\n');
     }
 });
 
@@ -79,19 +100,6 @@ const standalonePlugins = (minify = false) => [
 ];
 
 export default [
-    // ESM build
-    {
-        input: 'src/quikdown_edit_standalone.js',
-        output: {
-            file: 'dist/quikdown_edit_standalone.esm.js',
-            format: 'es',
-            banner,
-            inlineDynamicImports: true
-        },
-        plugins: standalonePlugins(false),
-        onwarn
-    },
-
     // ESM minified
     {
         input: 'src/quikdown_edit_standalone.js',
@@ -99,24 +107,9 @@ export default [
             file: 'dist/quikdown_edit_standalone.esm.min.js',
             format: 'es',
             banner,
-            sourcemap: true,
             inlineDynamicImports: true
         },
-        plugins: standalonePlugins(true),
-        onwarn
-    },
-
-    // UMD build
-    {
-        input: 'src/quikdown_edit_standalone.js',
-        output: {
-            file: 'dist/quikdown_edit_standalone.umd.js',
-            format: 'umd',
-            name: 'QuikdownEditor',
-            banner,
-            inlineDynamicImports: true
-        },
-        plugins: standalonePlugins(false),
+        plugins: [...standalonePlugins(true), moduleList()],
         onwarn
     },
 
@@ -128,7 +121,6 @@ export default [
             format: 'umd',
             name: 'QuikdownEditor',
             banner,
-            sourcemap: true,
             inlineDynamicImports: true
         },
         plugins: standalonePlugins(true),

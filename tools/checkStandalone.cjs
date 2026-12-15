@@ -17,9 +17,7 @@ const MAX_MINIFIED_BYTES = 11_500_000;
 const MAX_OFFLINE_CORE_BYTES = 12_500_000;
 
 const ARTIFACTS = [
-  'dist/quikdown_edit_standalone.esm.js',
   'dist/quikdown_edit_standalone.esm.min.js',
-  'dist/quikdown_edit_standalone.umd.js',
   'dist/quikdown_edit_standalone.umd.min.js',
   'dist/basemap_countries_110m.topojson',
   'dist/basemap_admin1_lines.topojson',

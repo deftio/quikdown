@@ -101,6 +101,12 @@ jobs:
         if [ "$MISSING" -gt 0 ]; then echo "::error::$MISSING publish release asset(s) missing"; exit 1; fi
         echo "All ${#ASSETS[@]} release assets verified."
 
+    # Same gate as release.sh (via verify:release): bundle size limits, offline
+    # core size, and THIRD_PARTY_LICENSES.txt covering every bundled package.
+    # Runs on pull requests so a bundled-library update fails here, not at release.
+    - name: Check standalone bundle (size, licenses)
+      run: node tools/checkStandalone.cjs
+
   # Trigger publish: runs only on push to main when the version is new.
   trigger-publish:
     needs: build

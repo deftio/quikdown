@@ -124,7 +124,7 @@ echo '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":
 Response:
 
 ```json
-{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2024-11-05","serverInfo":{"name":"quikdown-mcp","version":"1.3.5"},"capabilities":{"tools":{},"resources":{}}}}
+{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2024-11-05","serverInfo":{"name":"quikdown-mcp","version":"1.3.7"},"capabilities":{"tools":{},"resources":{}}}}
 ```
 
 ---
