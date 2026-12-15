@@ -48,7 +48,7 @@ Use only the pieces you need.
 | quikdown.js | ~21 KB | Markdown → HTML parser. Safe defaults, fence plugin callbacks, inline styles or CSS classes. |
 | quikdown_bd.js | ~27 KB | Bidirectional Markdown ↔ HTML conversion. |
 | quikdown_edit.js | ~137 KB | Drop-in split-view headless editor control with undo/redo, toolbar, themes, copy-as-rich-text, and lazy-loaded fence plugins. |
-| quikdown_edit_standalone.js | ~7.6 MB / ~2.1 MB gzipped | Offline editor with all fence libraries bundled. No CDN required. |
+| quikdown_edit_standalone.js | ~10.7 MB / ~3.0 MB gzipped | Offline editor with all fence libraries bundled. No CDN required. |
 | quikdown_mcp.js | ~27 KB | MCP server with 24 tools for AI agents. |
 | quikdown_ast / json / yaml / ast_html | ~7–16 KB each | Companion modules for structured output and AST-based rendering. |
 

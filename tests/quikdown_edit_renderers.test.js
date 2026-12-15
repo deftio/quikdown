@@ -1177,9 +1177,9 @@ describe('renderVega', () => {
         await flush();
 
         expect(appended.map(el => el.src)).toEqual([
-            'https://cdn.jsdelivr.net/npm/vega@5',
-            'https://cdn.jsdelivr.net/npm/vega-lite@5',
-            'https://cdn.jsdelivr.net/npm/vega-embed@6',
+            'https://cdn.jsdelivr.net/npm/vega@6',
+            'https://cdn.jsdelivr.net/npm/vega-lite@6',
+            'https://cdn.jsdelivr.net/npm/vega-embed@7',
         ]);
         expect(embed).toHaveBeenCalledWith(preview('.qde-vega-container'), { marks: [] }, { renderer: 'svg', actions: false });
     });

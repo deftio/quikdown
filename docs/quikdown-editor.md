@@ -1401,9 +1401,11 @@ Quikdown Editor supports these browsers:
 
 - Chrome/Edge 88+
 - Firefox 78+
-- Safari 14+
-- iOS Safari 14+
+- Safari 16.4+ (the parser uses regex lookbehind)
+- iOS Safari 16.4+
 - Chrome for Android 88+
+
+Libraries the editor loads for fence blocks set their own minimums. Mermaid 12 needs Chrome/Edge 121+, Firefox 123+ and Safari 17.4+; on older browsers only mermaid diagrams fail. The standalone editor bundles mermaid, so it needs those versions as a whole; see [Standalone editor](standalone-editor.md#browser-requirements).
 
 ## Troubleshooting
 

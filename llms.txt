@@ -7,7 +7,7 @@ quikdown is a zero-dependency markdown parser for browser and Node.js. It conver
 - Version: 1.3.2
 - License: BSD-2-Clause
 - Repository: https://github.com/deftio/quikdown
-- Bundle size: ~17.7 KB minified (core parser), ~127.5 KB (editor), ~7.6 MB / ~2.1 MB gzipped (standalone editor with all fence libraries)
+- Bundle size: ~17.7 KB minified (core parser), ~127.5 KB (editor), ~10.7 MB / ~3.0 MB gzipped (standalone editor with all fence libraries)
 - Test coverage: 99.9%
 - Zero runtime dependencies
 - TypeScript definitions included
@@ -21,7 +21,7 @@ quikdown ships nine modules, each available as ESM, UMD, and/or CommonJS:
 | quikdown | `quikdown` | Core markdown-to-HTML parser | ~17.7 KB |
 | quikdown_bd | `quikdown/bd` | Bidirectional HTML-to-markdown roundtrip | ~23.4 KB |
 | quikdown_edit | `quikdown/edit` | Drop-in editor with toolbar, preview, undo/redo, formatting and selection API | ~127.5 KB |
-| quikdown_edit_standalone | `quikdown/edit-standalone` (ESM and UMD only) | Editor with all fence libraries pre-bundled | ~7.6 MB |
+| quikdown_edit_standalone | `quikdown/edit-standalone` (ESM and UMD only) | Editor with all fence libraries pre-bundled | ~10.7 MB |
 | quikdown_ast | `quikdown/ast` | Markdown to Abstract Syntax Tree | small |
 | quikdown_json | `quikdown/json` | Markdown to JSON string | small |
 | quikdown_yaml | `quikdown/yaml` | Markdown to YAML string | small |
@@ -151,10 +151,10 @@ QuikdownEditor is a drop-in markdown editing component with source/split/preview
 | Build | Files | Size | When to Use |
 |-------|-------|------|-------------|
 | **Regular** | `quikdown_edit.esm.min.js`, `.umd.min.js`, `.cjs` | ~127.5 KB | Standard use. Fence libraries lazy-loaded from CDN on first encounter. |
-| **Standalone** | `quikdown_edit_standalone.esm.min.js`, `.umd.min.js` | ~7.6 MB | Offline / air-gapped / Electron / PWA. All fence libraries pre-bundled. No network calls. |
+| **Standalone** | `quikdown_edit_standalone.esm.min.js`, `.umd.min.js` | ~10.7 MB | Offline / air-gapped / Electron / PWA. All fence libraries pre-bundled. No network calls. |
 | **TypeScript** | `quikdown_edit.d.ts`, `quikdown_edit_standalone.d.ts` | 12 KB | Type definitions for the editor's public API. |
 
-**Regular vs. Standalone:** The regular editor is ~127.5 KB and lazy-loads fence libraries (Highlight.js, Mermaid, MathJax, Leaflet, Three.js, ABCJS, Vega) from CDN when a fence block is first encountered. The standalone editor bundles all libraries for instant offline rendering (~7.6 MB, ~2.1 MB gzipped). Both have the exact same API.
+**Regular vs. Standalone:** The regular editor is ~127.5 KB and lazy-loads fence libraries (Highlight.js, Mermaid, MathJax, Leaflet, Three.js, ABCJS, Vega) from CDN when a fence block is first encountered. The standalone editor bundles all libraries for instant offline rendering (~10.7 MB, ~3.0 MB gzipped). Both have the exact same API.
 
 **Standalone bundles:** Highlight.js (core + 12 languages: JS, TS, Python, Java, C, C++, CSS, HTML/XML, JSON, Bash, Shell, SQL), Mermaid, DOMPurify, Leaflet, Three.js, ABCJS, Vega, Vega-Lite, Vega-Embed, and MathJax.
 
@@ -720,7 +720,7 @@ dist/
   quikdown_edit.umd.min.js              # Editor - UMD (~127.5 KB)
   quikdown_edit.cjs                      # Editor - CommonJS
   quikdown_edit.d.ts                     # Editor - TypeScript defs
-  quikdown_edit_standalone.esm.min.js   # Standalone editor (~7.6 MB)
+  quikdown_edit_standalone.esm.min.js   # Standalone editor (~10.7 MB)
   quikdown_edit_standalone.umd.min.js   # Standalone editor - UMD
   quikdown_edit_standalone.d.ts         # Standalone editor - TypeScript defs
   quikdown_ast.*                         # AST parser (all formats)

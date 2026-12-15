@@ -107,9 +107,9 @@ describe('loadPlugins', () => {
     const THREE = 'https://unpkg.com/three@0.147.0/build/three.min.js';
     const ABCJS = 'https://cdn.jsdelivr.net/npm/abcjs@6/dist/abcjs-basic-min.js';
     const VEGA = [
-        'https://cdn.jsdelivr.net/npm/vega@5',
-        'https://cdn.jsdelivr.net/npm/vega-lite@5',
-        'https://cdn.jsdelivr.net/npm/vega-embed@6',
+        'https://cdn.jsdelivr.net/npm/vega@6',
+        'https://cdn.jsdelivr.net/npm/vega-lite@6',
+        'https://cdn.jsdelivr.net/npm/vega-embed@7',
     ];
 
     function loadLegacyLibraries(el) {

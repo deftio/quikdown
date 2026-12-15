@@ -4,21 +4,48 @@ updates:
     directory: "/"
     schedule:
       interval: "monthly"
-    # Group ALL dev-dep updates into a single PR (minor + patch + major)
-    groups:
-      dev-dependencies:
-        dependency-type: "development"
-        update-types:
-          - "major"
-          - "minor"
-          - "patch"
-    # Only open 1 PR at a time — keeps the noise down
-    open-pull-requests-limit: 1
     # quikdown has zero runtime deps — only watch devDependencies
     allow:
       - dependency-type: "development"
-    # Ignore patch bumps for stable tooling that rarely matters
+    # Wait before proposing a freshly published version (supply-chain hygiene).
+    # Security updates are not delayed by this.
+    cooldown:
+      default-days: 7
+      semver-major-days: 14
+    # One grouped PR for the libraries bundled into quikdown_edit_standalone
+    # (shipped to users), one for build/test tooling. Majors are not grouped:
+    # each arrives as its own PR so one breaking major cannot block the rest.
+    groups:
+      shipped-libs:
+        patterns:
+          - "dompurify"
+          - "mermaid"
+          - "vega"
+          - "vega-lite"
+          - "vega-embed"
+          - "three"
+          - "leaflet"
+          - "abcjs"
+          - "highlight.js"
+        update-types:
+          - "minor"
+          - "patch"
+      dev-tooling:
+        dependency-type: "development"
+        update-types:
+          - "minor"
+          - "patch"
+    open-pull-requests-limit: 5
     ignore:
+      # Babel 8: @rollup/plugin-babel (7.2.1, Dec 2026) still peers on
+      # @babel/core ^7, so npm ci fails with ERESOLVE. Remove once it supports 8.
+      - dependency-name: "@babel/*"
+        update-types: ["version-update:semver-major"]
+      # jsdom 27+: pulls ESM-only @exodus/bytes that Jest 30 cannot require;
+      # 8 suites fail to load. Remove once Jest/jsdom interop is fixed.
+      - dependency-name: "jsdom"
+        update-types: ["version-update:semver-major"]
+      # Patch bumps for stable tooling rarely matter
       - dependency-name: "@babel/*"
         update-types: ["version-update:semver-patch"]
       - dependency-name: "rollup"
@@ -36,4 +63,8 @@ updates:
     directory: "/"
     schedule:
       interval: "quarterly"
+    groups:
+      actions:
+        patterns:
+          - "*"
     open-pull-requests-limit: 1

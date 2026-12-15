@@ -1,6 +1,6 @@
 /**
  * Quikdown Editor - Drop-in Markdown Parser
- * @version 1.3.5
+ * @version 1.3.6
  * @license BSD-2-Clause
  * @copyright DeftIO 2025
  */
@@ -265,7 +265,7 @@
     // ────────────────────────────────────────────────────────────────────
 
     /** Build-time version stamp (injected by tools/updateVersion) */
-    const quikdownVersion = '1.3.5';
+    const quikdownVersion = '1.3.6';
 
     /** CSS class prefix used for all generated elements */
     const CLASS_PREFIX = 'quikdown-';
@@ -4712,7 +4712,7 @@
 
 
     /** Build-time version stamp (injected by rollup replaceVersion plugin) */
-    const quikdownEditorVersion = '1.3.5';
+    const quikdownEditorVersion = '1.3.6';
 
     // Private-use characters that mark a selection's two ends while it is
     // carried between the rendered pane and the markdown source.
@@ -4897,9 +4897,9 @@
         vega: {
             check: () => typeof window.vegaEmbed !== 'undefined',
             scripts: [
-                'https://cdn.jsdelivr.net/npm/vega@5',
-                'https://cdn.jsdelivr.net/npm/vega-lite@5',
-                'https://cdn.jsdelivr.net/npm/vega-embed@6'
+                'https://cdn.jsdelivr.net/npm/vega@6',
+                'https://cdn.jsdelivr.net/npm/vega-lite@6',
+                'https://cdn.jsdelivr.net/npm/vega-embed@7'
             ]
         }
     };
@@ -7074,9 +7074,9 @@
                     // Vega-Embed requires vega + vega-lite loaded first (peer deps)
                     window._qde_vega_loading = (async () => {
                         try {
-                            await this.loadScript('https://cdn.jsdelivr.net/npm/vega@5');
-                            await this.loadScript('https://cdn.jsdelivr.net/npm/vega-lite@5');
-                            await this.loadScript('https://cdn.jsdelivr.net/npm/vega-embed@6');
+                            await this.loadScript('https://cdn.jsdelivr.net/npm/vega@6');
+                            await this.loadScript('https://cdn.jsdelivr.net/npm/vega-lite@6');
+                            await this.loadScript('https://cdn.jsdelivr.net/npm/vega-embed@7');
                             return !!window.vegaEmbed;
                         } catch (err) {
                             console.warn('Failed to load Vega:', err);

@@ -32,6 +32,8 @@ const banner = `/**
  *
  * Bundled libraries: highlight.js, mermaid, DOMPurify, Leaflet, Three.js,
  *   ABCJS, Vega, Vega-Lite, Vega-Embed, MathJax (tex-svg)
+ * Third-party licenses: THIRD_PARTY_LICENSES.txt (shipped with this file in
+ *   the npm package dist/, the air-gap zip and the GitHub release)
  * Offline basemap: dist/basemap_countries_110m.topojson + basemap_admin1_lines.topojson (loaded at runtime, not inlined)
  */`;
 
@@ -55,7 +57,10 @@ const onwarn = (warning, warn) => {
 const standalonePlugins = (minify = false) => [
     replaceVersion(),
     json(),             // TopoJSON and Vega spec imports
-    polyfillNode(),
+    // elkjs (bundled by mermaid 12) is a CommonJS file. The polyfill would add
+    // `import` lines to it, which makes the commonjs plugin skip it and leaves
+    // no default export. elkjs only reads `global`/`process` behind typeof checks.
+    polyfillNode({ exclude: [/node_modules[\\/]elkjs[\\/]/] }),
     nodeResolve({
         browser: true,
         preferBuiltins: false,
@@ -68,9 +73,9 @@ const standalonePlugins = (minify = false) => [
         inject: true,       // Inject CSS into JS (no external CSS file needed)
         minimize: minify
     }),
-    ...(minify ? [terser({
-        output: { comments: /^\/\*\*/ }  // Keep the banner comment
-    })] : [])
+    // Default terser comment handling keeps @license / @preserve comments:
+    // our banner and the bundled libraries' license headers.
+    ...(minify ? [terser()] : [])
 ];
 
 export default [

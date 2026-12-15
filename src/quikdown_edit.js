@@ -194,9 +194,9 @@ const FENCE_LIBRARIES = {
     vega: {
         check: () => typeof window.vegaEmbed !== 'undefined',
         scripts: [
-            'https://cdn.jsdelivr.net/npm/vega@5',
-            'https://cdn.jsdelivr.net/npm/vega-lite@5',
-            'https://cdn.jsdelivr.net/npm/vega-embed@6'
+            'https://cdn.jsdelivr.net/npm/vega@6',
+            'https://cdn.jsdelivr.net/npm/vega-lite@6',
+            'https://cdn.jsdelivr.net/npm/vega-embed@7'
         ]
     }
 };
@@ -2371,9 +2371,9 @@ class QuikdownEditor {
                 // Vega-Embed requires vega + vega-lite loaded first (peer deps)
                 window._qde_vega_loading = (async () => {
                     try {
-                        await this.loadScript('https://cdn.jsdelivr.net/npm/vega@5');
-                        await this.loadScript('https://cdn.jsdelivr.net/npm/vega-lite@5');
-                        await this.loadScript('https://cdn.jsdelivr.net/npm/vega-embed@6');
+                        await this.loadScript('https://cdn.jsdelivr.net/npm/vega@6');
+                        await this.loadScript('https://cdn.jsdelivr.net/npm/vega-lite@6');
+                        await this.loadScript('https://cdn.jsdelivr.net/npm/vega-embed@7');
                         return !!window.vegaEmbed;
                     } catch (err) {
                         console.warn('Failed to load Vega:', err);

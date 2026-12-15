@@ -9,8 +9,12 @@ Contents:
   quikdown.light.min.css                — light theme
   quikdown.dark.min.css                 — dark theme
   offline-demo.html                     — open in a browser to try it
+  THIRD_PARTY_LICENSES.txt              — licenses of the bundled libraries (keep with the bundle)
 
-Offline core (JS + both basemap files) is capped at 9 MB uncompressed.
+Browser requirements: Chrome/Edge 121+, Firefox 123+, Safari 17.4+ (set by the
+bundled mermaid 12, which requires ES2024).
+
+Offline core (JS + both basemap files) is capped at 12.5 MB uncompressed.
 
 Quick start (no network):
   1. Unzip this folder anywhere.
