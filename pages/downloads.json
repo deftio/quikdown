@@ -190,7 +190,7 @@
     "size": 10668852,
     "format": "ESM",
     "minified": true,
-    "sri": "sha384-sKj5TDC270bDtyRGU4ssVeHh5ngGUBNKrxVPTecOyrVw4lTStMH6O9gdaNaLDpEF",
+    "sri": "sha384-fJWIwu0k4foIa4/T+J/e3EGd/zKB7o8a12Ltx6l3oVAPpAmtpEEX5v3bdr6ky6y7",
     "gzFile": "quikdown_edit_standalone.esm.min.js.gz",
     "gzSize": 2991659
   },
@@ -199,7 +199,7 @@
     "size": 10670517,
     "format": "UMD",
     "minified": true,
-    "sri": "sha384-4L+r7EWr1m8cXBbOtULhESnqxTWcvZY1Srwc/SrlzVQ7ZcZWrvN/XfWsS28qAymp",
+    "sri": "sha384-TzjjA3Mh4NOjr6efau7rQXtjE88LSVG/rWKnjO4VBGdzECRyhFVpRE9V4TQSbP0S",
     "gzFile": "quikdown_edit_standalone.umd.min.js.gz",
     "gzSize": 2992066
   },

@@ -1,6 +1,6 @@
 # Release Notes
 
-## v1.3.7 (unreleased)
+## v1.3.7
 
 A follow-up to v1.3.6. No changes to the parser, `quikdown_bd` or the editor API. Checking v1.3.6 after it was published turned up three things worth fixing straight away:
 - `npm install quikdown` downloaded 107 MB, almost all of it files nobody installs the package for. It had grown by about 5 MB with every release.
