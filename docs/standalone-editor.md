@@ -7,7 +7,7 @@ The standalone editor bundles all fence-rendering libraries into a single file s
 | Library | Purpose | Size Contribution |
 |---------|---------|-------------------|
 | highlight.js | Syntax highlighting (12 languages) | ~500 KB |
-| mermaid | Diagram rendering | ~2.0 MB |
+| mermaid | Diagram rendering, including the ELK layout engine (~1.5 MB) | ~5.7 MB |
 | DOMPurify | HTML fence sanitization | ~30 KB |
 | Leaflet | GeoJSON map rendering + base64 marker icons | ~140 KB |
 | Three.js | STL 3D model rendering | ~500 KB |
@@ -17,7 +17,7 @@ The standalone editor bundles all fence-rendering libraries into a single file s
 | Natural Earth (110m + admin-1) | Offline vector basemap for GeoJSON maps (2 sibling `.topojson` files) | ~1 MB |
 | **quikdown editor** | Core editor + parser | ~137 KB |
 
-**Total offline core (JS + basemap):** ≤ 9 MB uncompressed (~2.1 MB gzipped for JS alone)
+**Total offline core (JS + basemap):** ≤ 12.5 MB uncompressed (~3.0 MB gzipped for JS alone)
 
 The standalone bundle defaults `allowExternalFetch: false` — all rendering is local with no network requests. Pass `allowExternalFetch: true` to re-enable OSM tiles and CDN loads.
 
@@ -31,6 +31,19 @@ The standalone bundle defaults `allowExternalFetch: false` — all rendering is 
 | `basemap_admin1_lines.topojson` | TopoJSON | State/province borders (keep next to JS) |
 | `quikdown_edit_standalone.esm.js` | ES Module | Development / debugging |
 | `quikdown_edit_standalone.umd.js` | UMD | Development / debugging |
+| `THIRD_PARTY_LICENSES.txt` | Text | License notices for the bundled libraries (ship it with the bundle) |
+
+## Browser Requirements
+
+Chrome and Edge 121+, Firefox 123+, Safari 17.4+ (including iOS and iPadOS 17.4+).
+
+These come from mermaid 12, which requires ES2024. Because every library is in one file, an older browser may fail to load the standalone editor at all, not only mermaid diagrams. For older browsers, use the regular editor (`quikdown_edit`): it loads mermaid separately, so only mermaid diagrams are affected.
+
+## Third-Party Licenses
+
+The bundle contains about 100 npm packages besides quikdown (mermaid, MathJax, Vega, Three.js, Leaflet and their dependencies), each under its own license, mostly MIT, ISC, BSD and Apache-2.0. `THIRD_PARTY_LICENSES.txt` lists every bundled package and version with its license text. It is generated from the bundle's source map at build time (`tools/buildThirdPartyLicenses.cjs`) and ships in the npm package `dist/`, the air-gap zip and the GitHub release. If you redistribute the standalone bundle, redistribute this file with it.
+
+One bundled package is not permissively licensed: elkjs (mermaid's layout engine) is under `EPL-2.0 OR GPL-3.0-or-later`, and is distributed here under EPL-2.0. EPL-2.0 requires that recipients can obtain its source code; the license file says where.
 
 ## Usage
 

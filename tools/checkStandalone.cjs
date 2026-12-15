@@ -11,10 +11,10 @@ const ROOT = path.join(__dirname, '..');
 
 /** Minified JS bundle band (MathJax + Vega + Mermaid, no basemap inlined). */
 const MIN_MINIFIED_BYTES = 6_000_000;
-const MAX_MINIFIED_BYTES = 9_000_000;
+const MAX_MINIFIED_BYTES = 11_500_000;
 
 /** JS min + both basemap TopoJSON files (uncompressed) — airgap "app core". */
-const MAX_OFFLINE_CORE_BYTES = 9_000_000;
+const MAX_OFFLINE_CORE_BYTES = 12_500_000;
 
 const ARTIFACTS = [
   'dist/quikdown_edit_standalone.esm.js',
@@ -87,8 +87,25 @@ function checkUmdGlobal() {
   }
 }
 
+function checkThirdPartyLicenses() {
+  const out = path.join(ROOT, 'dist/THIRD_PARTY_LICENSES.txt');
+  if (!fs.existsSync(out)) {
+    fail('missing dist/THIRD_PARTY_LICENSES.txt (run node tools/buildThirdPartyLicenses.cjs)');
+    return;
+  }
+  const text = fs.readFileSync(out, 'utf8');
+  const { bundledPackageDirs } = require('./buildThirdPartyLicenses.cjs');
+  for (const rel of bundledPackageDirs()) {
+    const p = JSON.parse(fs.readFileSync(path.join(ROOT, rel, 'package.json'), 'utf8'));
+    if (!text.includes(`  ${p.name} ${p.version} (`)) {
+      fail(`THIRD_PARTY_LICENSES.txt does not list bundled package ${p.name}@${p.version}`);
+    }
+  }
+}
+
 function main() {
   checkArtifacts();
+  checkThirdPartyLicenses();
   checkOfflineCoreSize();
   checkNoBareImports();
   checkUmdGlobal();

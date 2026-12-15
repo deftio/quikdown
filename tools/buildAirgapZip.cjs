@@ -24,6 +24,7 @@ const REQUIRED = [
   'dist/basemap_admin1_lines.topojson',
   'dist/quikdown.light.min.css',
   'dist/quikdown.dark.min.css',
+  'dist/THIRD_PARTY_LICENSES.txt',
 ];
 
 const STAGED_NAMES = {
@@ -33,6 +34,7 @@ const STAGED_NAMES = {
   'dist/basemap_admin1_lines.topojson': 'basemap_admin1_lines.topojson',
   'dist/quikdown.light.min.css': 'quikdown.light.min.css',
   'dist/quikdown.dark.min.css': 'quikdown.dark.min.css',
+  'dist/THIRD_PARTY_LICENSES.txt': 'THIRD_PARTY_LICENSES.txt',
 };
 
 function copyFile(srcRel, destName) {

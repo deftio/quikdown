@@ -559,11 +559,13 @@ container.innerHTML = quikdown(combined);
 
 | Browser | Version | Notes |
 |---------|---------|-------|
-| Chrome | 61+ | Full support |
-| Firefox | 60+ | Full support |
-| Safari | 12+ | Full support |
+| Chrome | 62+ | Full support |
+| Firefox | 78+ | Full support |
+| Safari | 16.4+ | Full support |
 | Edge | 79+ | Full support |
 | IE | ❌ | Not supported |
+
+The minimums come from regex lookbehind (`(?<!…)`), which the parser uses for inline emphasis and reference links. For the editor and the libraries it loads for fence blocks, see [Browser Support](quikdown-editor.md#browser-support).
 
 ## Node.js Compatibility
 

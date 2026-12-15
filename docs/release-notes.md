@@ -1,5 +1,58 @@
 # Release Notes
 
+## v1.3.6 (unreleased)
+
+No changes to the parser, `quikdown_bd` or the editor API. This release brings the libraries the editor uses up to date, which raises the browser requirements of the standalone editor (see below).
+
+### Libraries bundled in the standalone editor
+`quikdown_edit_standalone` and the air-gap zip now bundle:
+
+| Library | Was | Now |
+|---|---|---|
+| dompurify | 3.4.0 | 3.5.1 |
+| mermaid | 11.14.0 | 12.4.1 |
+| vega | 5.33.1 | 6.4.0 |
+| vega-lite | 5.23.0 | 6.5.0 |
+| vega-embed | 6.29.0 | 7.4.0 |
+| three | 0.184.0 | 0.187.0 |
+| abcjs | 6.6.3 | 6.7.3 |
+| highlight.js | 11.11.1 | 11.12.0 |
+
+The previous mermaid, vega, vega-lite, vega-embed and dompurify versions had published security advisories.
+
+The standalone bundle grows from ~8.0 MB to ~10.7 MB minified (~2.2 MB to ~3.0 MB gzipped). All of the growth is mermaid 12: it now bundles the ELK layout engine (~1.5 MB), which is its default layout for flowcharts, state and class diagrams, plus new diagram types (UML use case, BPMN shapes, a grid layout, a beta `layered` layout) and flowchart step animation. The size limits checked before a release are now 11.5 MB for the minified JS and 12.5 MB for the offline core (JS plus basemap), up from 9 MB.
+
+- The offline basemap now has a fixed budget (`MAX_BASEMAP_BYTES` in `tools/buildBasemap.cjs`) instead of whatever the core limit leaves after the JS, so a change in JS size no longer changes the map. The basemap files are unchanged from v1.3.5.
+- Build fix: `rollup-plugin-polyfill-node` no longer processes elkjs. It added `import` lines to elkjs's CommonJS file, so the file lost its default export and the standalone build failed.
+
+### Browser requirements
+- **Standalone editor: Chrome and Edge 121+, Firefox 123+, Safari 17.4+.** Mermaid 12 requires ES2024. Because the standalone editor is one file, an older browser may fail to load it at all.
+- Regular editor: unchanged, but mermaid diagrams need the same versions, because the editor loads the latest mermaid from a CDN (users have had mermaid 12 there since September 2026). Other fence types are unaffected.
+- The documented minimums for the parser were wrong: it needs Chrome 62+, Firefox 78+ and Safari 16.4+ for regex lookbehind, not Safari 12 or 14 as `docs/api-reference.md` and `docs/quikdown-editor.md` said. Both are corrected, and `docs/standalone-editor.md` has a new Browser Requirements section.
+
+### Third-party licenses
+- New `THIRD_PARTY_LICENSES.txt`, with the license text of each of the 99 npm packages bundled into the standalone editor and a note on the basemap data. Earlier releases shipped these libraries without their notices. The file is generated from the bundle's source map (`tools/buildThirdPartyLicenses.cjs`, run by `npm run build:standalone`) and ships in the npm package `dist/`, the air-gap zip and the GitHub release. `checkStandalone` fails if a bundled package is missing from it.
+- The minified standalone bundles now keep their header comment (version, BSD-2-Clause license, pointer to `THIRD_PARTY_LICENSES.txt`) and the bundled libraries' `@license` comments. The terser comment filter used since the standalone build was added never matched, so the minified files had no header.
+- elkjs, new in this release through mermaid 12, is licensed `EPL-2.0 OR GPL-3.0-or-later` and is distributed under EPL-2.0. The license file says where to get its source, as EPL-2.0 requires. Everything else bundled is MIT, ISC, BSD or Apache-2.0 (DOMPurify: MPL-2.0 or Apache-2.0, used under Apache-2.0).
+
+### Libraries loaded from a CDN by the editor
+- The editor now loads `vega@6`, `vega-lite@6` and `vega-embed@7` for ` ```vega-lite ` blocks, instead of `vega@5`, `vega-lite@5` and `vega-embed@6`. This matches the standalone bundle and moves off the versions with advisories.
+
+### Build and test tooling
+- Updated: Babel 7.29.17, Rollup 4.70 and its plugins, Jest 30.5, Playwright 1.65, ESLint 10.16, cssnano 10, TypeScript 7, bitwrench 2.1.17, ws, globals, eslint-plugin-security.
+- Each package was taken at its newest version published at least 7 days earlier, and the lockfile was resolved the same way (`npm install --before`).
+- Held back: Babel 8 (`@rollup/plugin-babel` 7.2.1 still requires Babel 7) and jsdom 27+ (Jest 30 cannot load its ESM-only dependency `@exodus/bytes`).
+- `npm audit` reports no high or critical findings. The remaining moderate findings are in build and test tools only (`glob` and `minimatch` inside Jest and clean-css-cli, `css-what` inside rollup-plugin-postcss); their fixes need major versions those tools do not support yet. None of them are part of the published package.
+
+### Dependabot
+- Libraries bundled into the standalone editor and build/test tooling now come as two separate grouped pull requests; major versions come as individual pull requests, so one breaking major no longer blocks the rest.
+- New versions are proposed only after 7 days (14 for majors). Security updates are not delayed.
+- Babel and jsdom majors are ignored until the blockers above are resolved.
+- GitHub Actions updates are grouped into one pull request.
+
+### Credits
+- Dependency review, updates, license notices and Dependabot configuration by Claude Code (Anthropic).
+
 ## v1.3.5
 
 ### Security

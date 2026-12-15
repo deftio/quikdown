@@ -216,7 +216,7 @@ Handlers are called as `(code, lang, info)`. `lang` is the first word of the fen
 | Variant | Size | Use Case |
 |---------|------|----------|
 | Regular (`quikdown_edit.*`) | ~128 KB | Standard use. Fence libs lazy-loaded from CDN. |
-| Standalone (`quikdown_edit_standalone.*`) | ~7.6 MB (~2.1 MB gzipped) | Offline / Tauri / PWA. All fence libs pre-bundled. |
+| Standalone (`quikdown_edit_standalone.*`) | ~10.7 MB (~3.0 MB gzipped) | Offline / Tauri / PWA. All fence libs pre-bundled. |
 
 The standalone bundles Highlight.js (12 languages), Mermaid, DOMPurify, Leaflet, Three.js, ABCJS, Vega, Vega-Lite, Vega-Embed, and MathJax. Both variants have the identical API.
 

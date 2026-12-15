@@ -131,7 +131,7 @@ const result = mcp.callTool('markdown_to_html', { markdown: '# Hello' });
 | `quikdown` | Zero | ~21 KB min |
 | `quikdown/bd` | Zero | ~27 KB min |
 | `quikdown/edit` | Lazy CDN for fences | ~137 KB + on-demand libs |
-| `quikdown_edit_standalone` | Bundled fences | ~7.6 MB min (~2.1 MB gz) |
+| `quikdown_edit_standalone` | Bundled fences | ~10.7 MB min (~3.0 MB gz) |
 | `quikdown/mcp` | quikdown, quikdown_bd, quikdown_ast, quikdown_json; Node `fs`, `path`, `readline` | ~27 KB (JSON-RPC server) |
 
 For **air-gapped** agent UIs, use the [standalone editor](standalone-editor.md) — highlight.js, Mermaid, DOMPurify, Leaflet, Three.js, ABCJS, Vega, Vega-Lite, Vega-Embed, and MathJax bundled.

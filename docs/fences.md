@@ -253,7 +253,7 @@ d &= e + f
 
 - Must be **valid JSON**. Use `"coordinates": [longitude, latitude]` (GeoJSON order).
 - **Regular editor:** basemap uses OpenStreetMap tiles (requires network).
-- **Standalone / offline:** loads `basemap_countries_110m.topojson` (country fills) and `basemap_admin1_lines.topojson` (global state/province borders) from the same directory as the standalone JS bundle. No tile downloads. Combined with the minified JS, the offline core stays ≤ 9 MB.
+- **Standalone / offline:** loads `basemap_countries_110m.topojson` (country fills) and `basemap_admin1_lines.topojson` (global state/province borders) from the same directory as the standalone JS bundle. No tile downloads. Combined with the minified JS, the offline core stays ≤ 12.5 MB.
 - Single-point features zoom to level 8; multi-point collections use `fitBounds` with padding (max zoom 6).
 - Copy-rendered tries to capture the map canvas for paste into rich-text apps.
 

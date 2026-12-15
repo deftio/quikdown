@@ -124,6 +124,7 @@ RELEASE_ASSETS=(
   "dist/quikdown-airgap-${TAG}.zip"
   dist/quikdown.light.min.css
   dist/quikdown.dark.min.css
+  dist/THIRD_PARTY_LICENSES.txt
   dist/quikdown.d.ts
   dist/quikdown_bd.d.ts
   dist/quikdown_edit.d.ts

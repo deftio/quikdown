@@ -7,7 +7,8 @@
  *   basemap_admin1_lines.topojson    — Simplified 10m state/province lines (auto-tuned)
  *
  * Loaded at runtime by the standalone editor (fetch, not Rollup/Terser).
- * Total basemap size is auto-tuned so JS min + both files stay ≤ 9 MB offline core.
+ * Basemap size is auto-tuned to stay within MAX_BASEMAP_BYTES (both files), and
+ * within what the offline-core cap leaves next to the standalone JS.
  *
  * Admin-1 source: Natural Earth 10m internal boundary lines (global).
  * Cached under tools/data/ on first download (~21 MB GeoJSON).
@@ -33,7 +34,14 @@ const OUT_COUNTRIES = path.join(DIST, 'basemap_countries_110m.topojson');
 const OUT_ADMIN1 = path.join(DIST, 'basemap_admin1_lines.topojson');
 
 /** Offline "app core" cap — must match tools/checkStandalone.cjs */
-const MAX_OFFLINE_CORE_BYTES = 9_000_000;
+const MAX_OFFLINE_CORE_BYTES = 12_500_000;
+
+/**
+ * Fixed budget for both basemap files (~1 MB). Without it the basemap would
+ * grow or shrink whenever the JS bundle size or the core cap changes. This
+ * value reproduces the basemap shipped through v1.3.5 (admin-1 budget 904 KB).
+ */
+const MAX_BASEMAP_BYTES = 1_012_100;
 
 // ── helpers ─────────────────────────────────────────────────────────
 
@@ -162,15 +170,13 @@ function pickAdmin1Params(geojson, budgetBytes) {
 }
 
 function basemapBudgetBytes(countriesBytes) {
-  let jsBytes = 0;
+  let remaining = MAX_BASEMAP_BYTES - countriesBytes;
   if (fs.existsSync(STANDALONE_JS)) {
-    jsBytes = fs.statSync(STANDALONE_JS).size;
+    const jsBytes = fs.statSync(STANDALONE_JS).size;
+    remaining = Math.min(remaining, MAX_OFFLINE_CORE_BYTES - jsBytes - countriesBytes);
   } else {
-    // Pre-standalone build: assume ~7.6 MB JS so basemap targets ~1 MB
-    jsBytes = 7_600_000;
-    console.log('  (standalone JS not built yet — using 7.6 MB estimate for basemap budget)');
+    console.log('  (standalone JS not built yet — basemap budget only)');
   }
-  const remaining = MAX_OFFLINE_CORE_BYTES - jsBytes - countriesBytes;
   if (remaining < 200_000) {
     console.warn(`Warning: only ${(remaining / 1024).toFixed(0)} KB left for admin-1 after JS + countries`);
   }
@@ -202,7 +208,7 @@ async function main() {
   const admin1Geo = JSON.parse(fs.readFileSync(ADMIN1_CACHE, 'utf8'));
 
   const admin1Budget = basemapBudgetBytes(countriesBytes);
-  console.log(`Admin-1 budget: ${(admin1Budget / 1024).toFixed(0)} KB (9 MB core − JS − countries)`);
+  console.log(`Admin-1 budget: ${(admin1Budget / 1024).toFixed(0)} KB (basemap cap, or core cap − JS − countries)`);
 
   const { params: used, size: admin1Size } = pickAdmin1Params(admin1Geo, admin1Budget);
   const admin1Topo = buildAdmin1Topojson(admin1Geo, used);
@@ -219,9 +225,9 @@ async function main() {
 
   if (fs.existsSync(STANDALONE_JS)) {
     const coreTotal = fs.statSync(STANDALONE_JS).size + totalBasemap;
-    console.log(`Offline core (JS + basemap): ${(coreTotal / 1024 / 1024).toFixed(2)} MB / ${(MAX_OFFLINE_CORE_BYTES / 1024 / 1024).toFixed(0)} MB`);
+    console.log(`Offline core (JS + basemap): ${(coreTotal / 1024 / 1024).toFixed(2)} MB / ${(MAX_OFFLINE_CORE_BYTES / 1e6).toFixed(1)} MB`);
     if (coreTotal > MAX_OFFLINE_CORE_BYTES) {
-      console.error('ERROR: offline core exceeds 9 MB — rebuild standalone with smaller JS or re-run after JS shrink');
+      console.error('ERROR: offline core exceeds MAX_OFFLINE_CORE_BYTES — rebuild standalone with smaller JS or re-run after JS shrink');
       process.exit(1);
     }
   }
