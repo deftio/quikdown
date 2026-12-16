@@ -40,10 +40,29 @@ function escapeMarkdownText(text, escapeTags) {
     return escapeTags ? out.replace(/<(?=[A-Za-z/!?])/g, '\\<') : out;
 }
 
+/**
+ * A fenced block in markdown. "$$" is a display math block (math option):
+ * it has no language after the opening marker.
+ */
+function fencedBlock(fence, lang, content) {
+    if (fence === '$$') return `$$\n${content}\n$$\n\n`;
+    return `${fence}${lang}\n${content}\n${fence}\n\n`;
+}
+
+/**
+ * With the math option, text that would read back as math ($x$) has its
+ * dollars escaped, so it stays text. The pattern is the parser's.
+ */
+// eslint-disable-next-line security/detect-unsafe-regex -- linear: content cannot contain $, so each start scans to the next $ or newline once
+const MATH_TEXT = /\$\$([^\n$]+?)\$\$|\$([^\s$](?:[^\n$]*[^\s$])?)\$(?!\d)/g;
+
 quikdown_bd.toMarkdown = function(htmlOrElement, options = {}) {
     // Pass the allow_unsafe_html used to render, so text that looks like a
     // tag is written back as \< and stays text (see escapeMarkdownText)
-    const mdText = (text) => escapeMarkdownText(text, !!options.allow_unsafe_html);
+    const mdText = (text) => {
+        const out = escapeMarkdownText(text, !!options.allow_unsafe_html);
+        return options.math ? out.replace(MATH_TEXT, m => m.replace(/\$/g, '\\$')) : out;
+    };
 
     // Accept either HTML string or DOM element
     let container;
@@ -60,6 +79,24 @@ quikdown_bd.toMarkdown = function(htmlOrElement, options = {}) {
     // Reference-link definitions seen while walking, keyed by lowercased id.
     // They are written back at the end of the document.
     const refDefs = new Map();
+
+    // The markdown of an inline math span, or null for any other node
+    function mathSource(node) {
+        const marker = node.getAttribute('data-qd');
+        if (node.tagName !== 'SPAN' || (marker !== '$' && marker !== '$$')) return null;
+        const tex = node.getAttribute('data-qd-source');
+        return marker + (tex !== null ? tex : node.textContent.replace(/^\\\(|\\\)$/g, '')) + marker;
+    }
+
+    // Plain text of an element (table cells, footnotes), keeping inline math
+    function plainText(el) {
+        let text = '';
+        for (const child of el.childNodes) {
+            if (child.nodeType === Node.TEXT_NODE) text += mdText(child.textContent);
+            else if (child.nodeType === Node.ELEMENT_NODE) text += mathSource(child) ?? plainText(child);
+        }
+        return text;
+    }
 
     // Walk the DOM tree and reconstruct markdown
     function walkNode(node, parentContext = {}) {
@@ -129,9 +166,10 @@ quikdown_bd.toMarkdown = function(htmlOrElement, options = {}) {
                     try {
                         const result = options.fence_plugin.reverse(node);
                         if (result && result.content) {
-                            const fenceMarker = result.fence || fence;
+                            // A $$ math block stays $$ whatever the plugin says
+                            const fenceMarker = fence === '$$' ? fence : result.fence || fence;
                             const langStr = result.lang || lang;
-                            return `${fenceMarker}${langStr}\n${result.content}\n${fenceMarker}\n\n`;
+                            return fencedBlock(fenceMarker, langStr, result.content);
                         }
                     } catch (err) {
                         console.warn('Fence reverse handler error:', err);
@@ -142,13 +180,13 @@ quikdown_bd.toMarkdown = function(htmlOrElement, options = {}) {
                 // Fallback: use data-qd-source if available
                 const source = node.getAttribute('data-qd-source');
                 if (source) {
-                    return `${fence}${lang}\n${source}\n${fence}\n\n`;
+                    return fencedBlock(fence, lang, source);
                 }
                 
                 // Final fallback: extract text content
                 const codeEl = node.querySelector('code');
                 const codeContent = codeEl ? codeEl.textContent : childContent;
-                return `${fence}${lang}\n${codeContent.trimEnd()}\n${fence}\n\n`;
+                return fencedBlock(fence, lang, codeContent.trimEnd());
                 
             case 'blockquote':
                 const quoteMarker = dataQd || '>';
@@ -229,7 +267,7 @@ quikdown_bd.toMarkdown = function(htmlOrElement, options = {}) {
                                     if (child.tagName === 'A' && (child.getAttribute('href') || '').startsWith('#fnref-')) {
                                         continue; // skip backref
                                     }
-                                    text += mdText(child.textContent);
+                                    text += mathSource(child) ?? plainText(child);
                                 }
                             }
                             fnDefs += `[^${fnId}]: ${text.trim()}\n`;
@@ -297,9 +335,9 @@ quikdown_bd.toMarkdown = function(htmlOrElement, options = {}) {
                     try {
                         const result = options.fence_plugin.reverse(node);
                         if (result && result.content) {
-                            const fenceMarker = result.fence || divFence || '```';
+                            const fenceMarker = divFence === '$$' ? divFence : result.fence || divFence || '```';
                             const langStr = result.lang || divLang;
-                            return `${fenceMarker}${langStr}\n${result.content}\n${fenceMarker}\n\n`;
+                            return fencedBlock(fenceMarker, langStr, result.content);
                         }
                     } catch (err) {
                         console.warn('Fence reverse handler error:', err);
@@ -310,7 +348,7 @@ quikdown_bd.toMarkdown = function(htmlOrElement, options = {}) {
                 // Fallback: use data-qd-source if available
                 const divSource = node.getAttribute('data-qd-source');
                 if (divSource && divFence) {
-                    return `${divFence}${divLang || ''}\n${divSource}\n${divFence}\n\n`;
+                    return fencedBlock(divFence, divLang || '', divSource);
                 }
                 
                 // Check if it's a mermaid container
@@ -361,8 +399,8 @@ quikdown_bd.toMarkdown = function(htmlOrElement, options = {}) {
                 return childContent;
             
             case 'span':
-                // Pass through container elements
-                return childContent;
+                // Inline math (math option), else pass through container elements
+                return mathSource(node) ?? childContent;
                 
             default:
                 return childContent;
@@ -440,7 +478,7 @@ quikdown_bd.toMarkdown = function(htmlOrElement, options = {}) {
             if (headerRow) {
                 const headers = [];
                 for (const th of headerRow.querySelectorAll('th')) {
-                    headers.push(mdText(th.textContent.trim()));
+                    headers.push(plainText(th).trim());
                 }
                 result += '| ' + headers.join(' | ') + ' |\n';
                 
@@ -461,7 +499,7 @@ quikdown_bd.toMarkdown = function(htmlOrElement, options = {}) {
             for (const row of tbody.querySelectorAll('tr')) {
                 const cells = [];
                 for (const td of row.querySelectorAll('td')) {
-                    cells.push(mdText(td.textContent.trim()));
+                    cells.push(plainText(td).trim());
                 }
                 if (cells.length > 0) {
                     result += '| ' + cells.join(' | ') + ' |\n';

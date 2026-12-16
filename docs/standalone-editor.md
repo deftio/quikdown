@@ -19,7 +19,7 @@ The standalone editor bundles all fence-rendering libraries into a single file s
 
 **Total offline core (JS + basemap):** ≤ 12.5 MB uncompressed (~3.0 MB gzipped for JS alone)
 
-The standalone bundle defaults `allowExternalFetch: false` — all rendering is local with no network requests. Pass `allowExternalFetch: true` to re-enable OSM tiles and CDN loads.
+The standalone bundle defaults `allowExternalFetch: false` — all rendering is local with no network requests. Pass `allowExternalFetch: true` to re-enable OSM tiles and CDN loads. GeoJSON maps then draw the offline basemap under the tiles, so a map opened without a network still shows coastlines and borders (v1.3.8+).
 
 ## Distribution Files
 

@@ -42,6 +42,15 @@ export interface QuikdownOptions {
     /** Enable footnotes ([^id] markers and [^id]: definitions). Default: false. */
     footnotes?: boolean;
     /**
+     * Render dollar math. `$…$` (and `$$…$$` inside a line) becomes
+     * `<span class="quikdown-math">\(…\)</span>`; `$$` on its own line, the TeX,
+     * then `$$` becomes a fenced block with lang `math` (passed to `fence_plugin`).
+     * The opening `$` is not followed by whitespace and the closing `$` is not
+     * preceded by whitespace or followed by a digit, so "$5 and $10" stays text.
+     * `\$` is a literal dollar. Default: false.
+     */
+    math?: boolean;
+    /**
      * Character references in the markdown (`&amp;`, `&copy;`, `&#169;`) show as
      * the character, as in CommonMark. Set to `false` to show them literally
      * (`&amp;` displays as "&amp;"). References never produce markup either way.

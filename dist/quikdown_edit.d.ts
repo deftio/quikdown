@@ -140,6 +140,12 @@ export interface EditorOptions {
     /** Enable footnotes. Default: false. */
     footnotes?: boolean;
     /**
+     * Render dollar math: `$…$` inline and `$$…$$` display, as the quikdown()
+     * `math` option. Typeset with MathJax; the markdown keeps the dollars.
+     * Default: false.
+     */
+    math?: boolean;
+    /**
      * Keyboard shortcuts for the editor that has focus: Cmd/Ctrl+1/2/3
      * (mode), Cmd/Ctrl+Z / Shift+Z / Y (history), Cmd/Ctrl+B / I (bold,
      * italic), Tab / Shift+Tab in a list item. Default: true.
@@ -247,6 +253,27 @@ declare class QuikdownEditor {
     setLazyLinefeeds(enabled: boolean): void;
     /** Get whether lazy linefeeds are enabled. */
     getLazyLinefeeds(): boolean;
+    /**
+     * Turn footnotes on or off and render the preview again. Not an edit:
+     * the undo history is not touched and onChange is not called.
+     */
+    setFootnotes(enabled: boolean): void;
+    /** Whether footnotes are on. */
+    getFootnotes(): boolean;
+    /**
+     * Turn reference-style links on or off and render the preview again. Not
+     * an edit: the undo history is not touched and onChange is not called.
+     */
+    setReferenceLinks(enabled: boolean): void;
+    /** Whether reference-style links are on. */
+    getReferenceLinks(): boolean;
+    /**
+     * Turn dollar math on or off and render the preview again. Not an edit:
+     * the undo history is not touched and onChange is not called.
+     */
+    setMath(enabled: boolean): void;
+    /** Whether dollar math is on. */
+    getMath(): boolean;
     /** Set the debounce delay. */
     setDebounceDelay(delay: number): void;
     /** Get the debounce delay. */

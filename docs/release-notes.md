@@ -1,5 +1,37 @@
 # Release Notes
 
+## v1.3.8 (unreleased)
+
+Three additions from host apps that embed the editor. Everything new is opt-in or only changes what was missing before, so existing documents and hosts see no difference unless they use it.
+
+### Parser: dollar math ([#61](https://github.com/deftio/quikdown/issues/61))
+A new `math` option, off by default, for `quikdown`, `quikdown_bd`, `quikdown_ast`, `quikdown_json`, `quikdown_yaml` and `quikdown_ast_html`.
+- **Inline** - `$TeX$` becomes `<span class="quikdown-math">\(TeX\)</span>`, which MathJax and KaTeX auto-render pick up with their default settings. The TeX is protected like a code span, so `$a_1 * b_2$` no longer picks up emphasis. `$$TeX$$` inside a line is inline math too.
+- **Display** - `$$` on its own line, the TeX, then `$$` (or `$$TeX$$` alone on a line) renders as a fenced block with language `math`, so `fence_plugin` handles it like a ` ```math ` fence.
+- **Prices** - the opening `$` is not followed by whitespace, the closing `$` is not preceded by whitespace or followed by a digit, and `\$` is a literal dollar. "It costs $5 and $10" stays text.
+- **Round-trip** - `quikdown_bd.toMarkdown()` writes `$…$` and `$$` blocks back, including inside table cells and footnotes. Pass `math: true` to it as well, so text dollars that would read as math are escaped.
+- **AST** - inline math is a `math_inline` node; a `$$` block is a `code_block` with `lang: 'math'` and `fence: '$$'`.
+
+### Round-trip: no stray line before footnotes
+- With `footnotes` or `reference_links` on, the definition lines are removed from the text, but the blank line before them stayed and ended the last paragraph with a newline (`<p>text\n</p>`). `quikdown_bd.toMarkdown()` read that as an intended blank line and wrote a line holding a single space before the footnote definitions, so every preview edit added it. Blank lines left at the end of the document by removed definitions are now dropped. The rendered page does not change; the HTML loses one newline inside the last `<p>`.
+
+### Editor: math, and setters for rendering options ([#60](https://github.com/deftio/quikdown/issues/60), [#61](https://github.com/deftio/quikdown/issues/61))
+- **`math` option** - renders dollar math in the preview. Inline math is typeset with MathJax. For inline math the regular editor loads MathJax from the CDN only when `allowExternalFetch` is on; the standalone bundle has it built in. A math span is one unit in the preview (it cannot be edited from inside), and is copied as `$TeX$` text by `copyRendered()`.
+- **`setFootnotes()` / `getFootnotes()`, `setReferenceLinks()` / `getReferenceLinks()`, `setMath()` / `getMath()`** - turn an option on or off at runtime. The preview is rendered again; the undo history and `onChange` are not touched, since the markdown has not changed. A host no longer has to destroy and rebuild the editor to offer these as a View menu toggle. Typed in `quikdown_edit.d.ts`.
+- `setLazyLinefeeds()` and `setAllowUnsafeHTML()` are unchanged and still call `onChange`.
+
+### Editor: offline basemap under map tiles ([#59](https://github.com/deftio/quikdown/issues/59))
+- With `allowExternalFetch: true`, a `geojson` map in the standalone editor drew only OpenStreetMap tiles, so offline it showed the data on a plain grey background. The bundled Natural Earth basemap is now drawn under the tiles, in its own pane below them. Online the tiles cover it; when tiles fail to load, the coastlines and borders show through on the offline map's sea colour. Failed tiles are drawn as a transparent pixel instead of a broken image.
+- If the basemap files fail to load while tiles are allowed, the map still renders with tiles only.
+- `copyRendered()` draws the basemap first, then the tiles, then the data, so a copied map matches the screen.
+- With `allowExternalFetch: false` the map is the same as before.
+
+### Checks
+- New tests: `tests/quikdown_math.test.js` (parser, round-trip and every AST bundle), `tests/quikdown_edit_option_setters.test.js` (setters and editor math), map tests in `tests/quikdown_edit_renderers.test.js` and `tests/quikdown_edit_copy_coverage.test.js`, and three Playwright tests in `tests/quikdown-standalone.spec.js` (tiles blocked with the basemap showing, tiles off with no requests, math typeset with the bundled MathJax and written back).
+
+### Credits
+- Implementation and tests for #59, #60 and #61 by Claude Code (Anthropic).
+
 ## v1.3.7
 
 A follow-up to v1.3.6. No changes to the parser, `quikdown_bd` or the editor API. Checking v1.3.6 after it was published turned up three things worth fixing straight away:

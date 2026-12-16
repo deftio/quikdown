@@ -671,6 +671,17 @@ describe('math blocks', () => {
         expect(height).toBeCloseTo(2.4);
     });
 
+    test('inline math (#61) is copied as its TeX between its dollars', async () => {
+        const fragment = await copyAndRead(
+            '<p>Area <span class="quikdown-math" data-qd="$" data-qd-source="A = \\pi r^2" contenteditable="false">' +
+            '<mjx-container><svg></svg></mjx-container></span> and ' +
+            '<span data-qd="$$" data-qd-source="x&lt;y"><mjx-container><svg></svg></mjx-container></span>, ' +
+            '<span data-qd="$">\\(no source\\)</span>.</p>'
+        );
+        expect(fragment.querySelector('p').textContent).toBe('Area $A = \\pi r^2$ and $$x<y$$, \\(no source\\).');
+        expect(fragment.querySelectorAll('svg')).toHaveLength(0);
+    });
+
     test('without an SVG the block is left as it is', async () => {
         const fragment = await copyAndRead('<div class="math-display"><mjx-container>x</mjx-container></div>');
 
@@ -740,6 +751,32 @@ describe('GeoJSON maps (rasterizeGeoJSONMap)', () => {
         expect(ctx.drawImage).toHaveBeenCalledWith(overlay, 50, 30, 400, 200);
         expect(ctx.drawImage).toHaveBeenCalledWith(pin, 200, 100, 25, 41);
         expect(ctx.drawImage).toHaveBeenCalledTimes(4);
+    });
+
+    test('the offline basemap under the tiles is drawn before them (#59)', async () => {
+        const live = setPreview(
+            '<div class="geojson-container" data-original-source="SRC">' +
+            '<div class="leaflet-pane leaflet-qde-basemap-pane"><svg id="basemap"><path></path></svg></div>' +
+            '<img class="leaflet-tile" id="t1" src="https://tiles.example/1.png">' +
+            '<svg id="overlay"><path></path></svg>' +
+            '</div>'
+        ).querySelector('.geojson-container');
+        live._map = {};
+        live.getBoundingClientRect = () => rect(100, 50, 600, 300);
+        live.querySelector('#basemap').getBoundingClientRect = () => rect(100, 50, 600, 300);
+        live.querySelector('#t1').getBoundingClientRect = () => rect(100, 50, 256, 256);
+        live.querySelector('#overlay').getBoundingClientRect = () => rect(150, 80, 400, 200);
+        await editor.copyRendered();
+        const fragment = await copiedFragment();
+
+        expect(fragment.querySelector('img[alt="GeoJSON Map"]').getAttribute('src')).toBe(PNG_FROM_CANVAS);
+        const [basemap, tile, overlay] = imageState.instances;
+        expect(imageState.instances).toHaveLength(3);
+        expect(tile.src).toBe('https://tiles.example/1.png');
+        // Basemap, then tiles, then the data; the basemap is drawn once
+        expect(ctx.drawImage.mock.calls.map(call => call[0])).toEqual([basemap, tile, overlay]);
+        expect(ctx.drawImage).toHaveBeenCalledWith(basemap, 0, 0, 600, 300);
+        expect(ctx.drawImage).toHaveBeenCalledWith(overlay, 50, 30, 400, 200);
     });
 
     test('still produces an image when a tile, the overlay and a marker fail to load', async () => {

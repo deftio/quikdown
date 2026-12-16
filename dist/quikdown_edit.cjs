@@ -214,6 +214,8 @@ function sanitizeUrl(url, allowUnsafe = false) {
  *   │      Cannot cross newlines (scoped to single line).     │
  *   │  1d. Remaining backslash escapes (\* \_ etc.) → §BE§   │
  *   │      Only ASCII punctuation is escapable; \a stays.     │
+ *   │  With the math option: $$ blocks become §CB§ (lang     │
+ *   │  math), \$ a §BE§, and $…$ spans §MA§ placeholders.    │
  *   ├─────────────────────────────────────────────────────────┤
  *   │  Phase 2 — HTML Escaping                                │
  *   │  Escape &, <, >, ", ' in the remaining text to prevent │
@@ -273,6 +275,7 @@ const PLACEHOLDER_HT = '§HT';  // safe HTML tags (limited mode)
 const PLACEHOLDER_BE = '§BE';  // backslash escapes
 const PLACEHOLDER_NL = '§NL§'; // newlines inside indented code (restored in Phase 4)
 const PLACEHOLDER_HB = '§HB';  // raw HTML blocks (allow_unsafe_html modes)
+const PLACEHOLDER_MA = '§MA';  // inline math spans (math option)
 
 /** Attributes whose values need URL sanitization */
 const URL_ATTRIBUTES = { href:1, src:1, action:1, formaction:1, "xlink:href":1 };
@@ -826,7 +829,7 @@ function quikdown(markdown, options = {}) {
     }
 
     // ── Unpack options ──
-    const { fence_plugin, inline_styles = false, bidirectional = false, lazy_linefeeds = false, allow_unsafe_html = false, heading_ids = false, reference_links = false, footnotes = false, decode_entities = true } = options;
+    const { fence_plugin, inline_styles = false, bidirectional = false, lazy_linefeeds = false, allow_unsafe_html = false, heading_ids = false, reference_links = false, footnotes = false, decode_entities = true, math = false } = options;
     const styles = QUIKDOWN_STYLES;
     const getAttr = createGetAttr(inline_styles, styles);
     const headingSlugCounts = new Map();
@@ -921,12 +924,8 @@ function quikdown(markdown, options = {}) {
     const codeBlocks = [];    // Array of {lang, code, custom, fence, hasReverse}
     const inlineCodes = [];   // Array of escaped-HTML strings
 
-    // ── Fenced code blocks ──
-    // Matches paired fences: ``` with ``` and ~~~ with ~~~.
-    // The fence must start at column 0 of a line (^ with /m flag).
-    // Group 1 = fence marker, Group 2 = info string (language, then any
-    // arguments), Group 3 = code body.
-    html = html.replace(/^(```|~~~)([^\n]*)\n([\s\S]*?)^\1$/gm, (match, fence, lang, code) => {
+    // Store a code block and return its placeholder.
+    const pushCodeBlock = (fence, lang, code) => {
         const placeholder = `${PLACEHOLDER_CB}${codeBlocks.length}§`;
         const langTrimmed = lang ? lang.trim() : '';
 
@@ -950,7 +949,26 @@ function quikdown(markdown, options = {}) {
             });
         }
         return placeholder;
-    });
+    };
+
+    // ── Fenced code blocks ──
+    // Matches paired fences: ``` with ``` and ~~~ with ~~~.
+    // The fence must start at column 0 of a line (^ with /m flag).
+    // Group 1 = fence marker, Group 2 = info string (language, then any
+    // arguments), Group 3 = code body.
+    html = html.replace(/^(```|~~~)([^\n]*)\n([\s\S]*?)^\1$/gm, (match, fence, lang, code) => pushCodeBlock(fence, lang, code));
+
+    // ── Display math blocks (math option) ──
+    // $$ on its own line, the TeX, then $$ on its own line; or $$TeX$$
+    // alone on one line. Rendered as a fenced block with lang "math", so
+    // fence_plugin handles both forms; the fence "$$" is kept for the
+    // round-trip. Fences were extracted above, so $$ inside one stays.
+    if (math) {
+        html = html.replace(/^\$\$[ \t]*\n([\s\S]*?)^\$\$[ \t]*$|^\$\$([^\n$]+)\$\$[ \t]*$/gm, (match, block, line) => {
+            const tex = block !== undefined ? block : line;
+            return tex.trim() ? pushCodeBlock('$$', 'math', tex.trim()) : match;
+        });
+    }
 
     // ── Escaped backticks ──
     // Extract \` before inline code extraction so an escaped backtick
@@ -970,6 +988,33 @@ function quikdown(markdown, options = {}) {
         inlineCodes.push(escapeHtml(code));
         return placeholder;
     });
+
+    // ── Inline math (math option) ──
+    // \$ is a literal dollar. $TeX$ is math when the opening $ is not
+    // followed by whitespace and the closing $ is not preceded by
+    // whitespace or followed by a digit, so "costs $5 and $10" stays
+    // text. $$TeX$$ inside a line is inline math too. Math does not cross
+    // a newline, and a span that would take in a code span is not math.
+    const mathSpans = [];     // Array of {tex, marker}
+    if (math) {
+        html = html.replace(/\\\$/g, () => {
+            const placeholder = `${PLACEHOLDER_BE}${backslashEscapes.length}§`;
+            backslashEscapes.push('$');
+            return placeholder;
+        });
+        // eslint-disable-next-line security/detect-unsafe-regex -- linear: content cannot contain $, so each start scans to the next $ or newline once
+        html = html.replace(/\$\$([^\n$]+?)\$\$|\$([^\s$](?:[^\n$]*[^\s$])?)\$(?!\d)/g, (match, dbl, single) => {
+            const tex = dbl !== undefined ? dbl : single;
+            if (tex.includes(PLACEHOLDER_IC) || !tex.trim()) return match;
+            const placeholder = `${PLACEHOLDER_MA}${mathSpans.length}§`;
+            // An escaped \$ or \` inside the TeX is TeX's own escape: keep it
+            mathSpans.push({
+                tex: tex.replace(/§BE(\d+)§/g, (_, i) => '\\' + backslashEscapes[i]),
+                marker: dbl !== undefined ? '$$' : '$'
+            });
+            return placeholder;
+        });
+    }
 
     // ────────────────────────────────────────────────────────────────
     //  Phase 1.25 — Backslash Escape Extraction
@@ -1060,6 +1105,13 @@ function quikdown(markdown, options = {}) {
 
             kept.push(line);
             i++;
+        }
+        // Definitions usually sit at the end, after a blank line. With them
+        // gone, that blank line would end the last paragraph with a newline
+        // (<p>text\n</p>), which quikdown_bd reads as an intended blank line
+        // before the footnotes section.
+        if (kept.length < lines.length) {
+            while (kept.length && kept[kept.length - 1].trim() === '') kept.pop();
         }
         html = kept.join('\n');
     }
@@ -1160,7 +1212,8 @@ function quikdown(markdown, options = {}) {
     // not their internal placeholders (`npm i` → "npm-i", not "ic0")
     const slugText = (t) => t
         .replace(new RegExp(`${PLACEHOLDER_IC}(\\d+)§`, 'g'), (_, i) => inlineCodes[i])
-        .replace(new RegExp(`${PLACEHOLDER_BE}(\\d+)§`, 'g'), (_, i) => backslashEscapes[i]);
+        .replace(new RegExp(`${PLACEHOLDER_BE}(\\d+)§`, 'g'), (_, i) => backslashEscapes[i])
+        .replace(new RegExp(`${PLACEHOLDER_MA}(\\d+)§`, 'g'), (_, i) => mathSpans[i].tex);
     html = scanLineBlocks(html, getAttr, dataQd, heading_ids, headingSlugCounts, escapeHtml, slugText);
 
     // ── Step 3: Lists ──
@@ -1470,6 +1523,14 @@ function quikdown(markdown, options = {}) {
     inlineCodes.forEach((code, i) => {
         const placeholder = `${PLACEHOLDER_IC}${i}§`;
         html = html.replace(placeholder, () => `<code${getAttr('code')}${dataQd('`')}>${code}</code>`);
+    });
+
+    // Restore inline math as \(TeX\), the default inline delimiters of
+    // MathJax and KaTeX auto-render
+    mathSpans.forEach(({ tex, marker }, i) => {
+        /* istanbul ignore next - bd-only branch */
+        const source = bidirectional ? ` data-qd-source="${escapeHtml(tex)}"` : '';
+        html = html.replace(`${PLACEHOLDER_MA}${i}§`, () => `<span${getAttr('math')}${dataQd(marker)}${source}>\\(${escapeHtml(tex)}\\)</span>`);
     });
 
     // Restore backslash escapes
@@ -1997,10 +2058,29 @@ function escapeMarkdownText(text, escapeTags) {
     return escapeTags ? out.replace(/<(?=[A-Za-z/!?])/g, '\\<') : out;
 }
 
+/**
+ * A fenced block in markdown. "$$" is a display math block (math option):
+ * it has no language after the opening marker.
+ */
+function fencedBlock(fence, lang, content) {
+    if (fence === '$$') return `$$\n${content}\n$$\n\n`;
+    return `${fence}${lang}\n${content}\n${fence}\n\n`;
+}
+
+/**
+ * With the math option, text that would read back as math ($x$) has its
+ * dollars escaped, so it stays text. The pattern is the parser's.
+ */
+// eslint-disable-next-line security/detect-unsafe-regex -- linear: content cannot contain $, so each start scans to the next $ or newline once
+const MATH_TEXT = /\$\$([^\n$]+?)\$\$|\$([^\s$](?:[^\n$]*[^\s$])?)\$(?!\d)/g;
+
 quikdown_bd.toMarkdown = function(htmlOrElement, options = {}) {
     // Pass the allow_unsafe_html used to render, so text that looks like a
     // tag is written back as \< and stays text (see escapeMarkdownText)
-    const mdText = (text) => escapeMarkdownText(text, !!options.allow_unsafe_html);
+    const mdText = (text) => {
+        const out = escapeMarkdownText(text, !!options.allow_unsafe_html);
+        return options.math ? out.replace(MATH_TEXT, m => m.replace(/\$/g, '\\$')) : out;
+    };
 
     // Accept either HTML string or DOM element
     let container;
@@ -2017,6 +2097,24 @@ quikdown_bd.toMarkdown = function(htmlOrElement, options = {}) {
     // Reference-link definitions seen while walking, keyed by lowercased id.
     // They are written back at the end of the document.
     const refDefs = new Map();
+
+    // The markdown of an inline math span, or null for any other node
+    function mathSource(node) {
+        const marker = node.getAttribute('data-qd');
+        if (node.tagName !== 'SPAN' || (marker !== '$' && marker !== '$$')) return null;
+        const tex = node.getAttribute('data-qd-source');
+        return marker + (tex !== null ? tex : node.textContent.replace(/^\\\(|\\\)$/g, '')) + marker;
+    }
+
+    // Plain text of an element (table cells, footnotes), keeping inline math
+    function plainText(el) {
+        let text = '';
+        for (const child of el.childNodes) {
+            if (child.nodeType === Node.TEXT_NODE) text += mdText(child.textContent);
+            else if (child.nodeType === Node.ELEMENT_NODE) text += mathSource(child) ?? plainText(child);
+        }
+        return text;
+    }
 
     // Walk the DOM tree and reconstruct markdown
     function walkNode(node, parentContext = {}) {
@@ -2086,9 +2184,10 @@ quikdown_bd.toMarkdown = function(htmlOrElement, options = {}) {
                     try {
                         const result = options.fence_plugin.reverse(node);
                         if (result && result.content) {
-                            const fenceMarker = result.fence || fence;
+                            // A $$ math block stays $$ whatever the plugin says
+                            const fenceMarker = fence === '$$' ? fence : result.fence || fence;
                             const langStr = result.lang || lang;
-                            return `${fenceMarker}${langStr}\n${result.content}\n${fenceMarker}\n\n`;
+                            return fencedBlock(fenceMarker, langStr, result.content);
                         }
                     } catch (err) {
                         console.warn('Fence reverse handler error:', err);
@@ -2099,13 +2198,13 @@ quikdown_bd.toMarkdown = function(htmlOrElement, options = {}) {
                 // Fallback: use data-qd-source if available
                 const source = node.getAttribute('data-qd-source');
                 if (source) {
-                    return `${fence}${lang}\n${source}\n${fence}\n\n`;
+                    return fencedBlock(fence, lang, source);
                 }
                 
                 // Final fallback: extract text content
                 const codeEl = node.querySelector('code');
                 const codeContent = codeEl ? codeEl.textContent : childContent;
-                return `${fence}${lang}\n${codeContent.trimEnd()}\n${fence}\n\n`;
+                return fencedBlock(fence, lang, codeContent.trimEnd());
                 
             case 'blockquote':
                 const quoteMarker = dataQd || '>';
@@ -2186,7 +2285,7 @@ quikdown_bd.toMarkdown = function(htmlOrElement, options = {}) {
                                     if (child.tagName === 'A' && (child.getAttribute('href') || '').startsWith('#fnref-')) {
                                         continue; // skip backref
                                     }
-                                    text += mdText(child.textContent);
+                                    text += mathSource(child) ?? plainText(child);
                                 }
                             }
                             fnDefs += `[^${fnId}]: ${text.trim()}\n`;
@@ -2254,9 +2353,9 @@ quikdown_bd.toMarkdown = function(htmlOrElement, options = {}) {
                     try {
                         const result = options.fence_plugin.reverse(node);
                         if (result && result.content) {
-                            const fenceMarker = result.fence || divFence || '```';
+                            const fenceMarker = divFence === '$$' ? divFence : result.fence || divFence || '```';
                             const langStr = result.lang || divLang;
-                            return `${fenceMarker}${langStr}\n${result.content}\n${fenceMarker}\n\n`;
+                            return fencedBlock(fenceMarker, langStr, result.content);
                         }
                     } catch (err) {
                         console.warn('Fence reverse handler error:', err);
@@ -2267,7 +2366,7 @@ quikdown_bd.toMarkdown = function(htmlOrElement, options = {}) {
                 // Fallback: use data-qd-source if available
                 const divSource = node.getAttribute('data-qd-source');
                 if (divSource && divFence) {
-                    return `${divFence}${divLang || ''}\n${divSource}\n${divFence}\n\n`;
+                    return fencedBlock(divFence, divLang || '', divSource);
                 }
                 
                 // Check if it's a mermaid container
@@ -2318,8 +2417,8 @@ quikdown_bd.toMarkdown = function(htmlOrElement, options = {}) {
                 return childContent;
             
             case 'span':
-                // Pass through container elements
-                return childContent;
+                // Inline math (math option), else pass through container elements
+                return mathSource(node) ?? childContent;
                 
             default:
                 return childContent;
@@ -2397,7 +2496,7 @@ quikdown_bd.toMarkdown = function(htmlOrElement, options = {}) {
             if (headerRow) {
                 const headers = [];
                 for (const th of headerRow.querySelectorAll('th')) {
-                    headers.push(mdText(th.textContent.trim()));
+                    headers.push(plainText(th).trim());
                 }
                 result += '| ' + headers.join(' | ') + ' |\n';
                 
@@ -2418,7 +2517,7 @@ quikdown_bd.toMarkdown = function(htmlOrElement, options = {}) {
             for (const row of tbody.querySelectorAll('tr')) {
                 const cells = [];
                 for (const td of row.querySelectorAll('td')) {
-                    cells.push(mdText(td.textContent.trim()));
+                    cells.push(plainText(td).trim());
                 }
                 if (cells.length > 0) {
                     result += '| ' + cells.join(' | ') + ' |\n';
@@ -2679,6 +2778,45 @@ async function svgToPng(svgElement, needsWhiteBackground = false) {
     });
 }
 
+/** Leaflet pane that holds the offline basemap when it sits under OSM tiles. */
+const BASEMAP_PANE = '.leaflet-qde-basemap-pane';
+
+/**
+ * Draw one of a map's SVG layers onto the capture canvas at its place in the map.
+ * @param {CanvasRenderingContext2D} ctx
+ * @param {SVGElement} svg
+ * @param {DOMRect} mapRect - the map container's bounding rect
+ */
+async function drawMapSvg(ctx, svg, mapRect) {
+    try {
+        const svgRect = svg.getBoundingClientRect();
+        const offsetX = svgRect.left - mapRect.left;
+        const offsetY = svgRect.top - mapRect.top;
+
+        // Serialize SVG
+        const serializer = new XMLSerializer();
+        const svgStr = serializer.serializeToString(svg);
+        const svgBlob = new Blob([svgStr], { type: 'image/svg+xml;charset=utf-8' });
+        const url = URL.createObjectURL(svgBlob);
+
+        await new Promise((resolve, reject) => {
+            const img = new Image();
+            img.onload = () => {
+                ctx.drawImage(img, offsetX, offsetY, svgRect.width, svgRect.height);
+                URL.revokeObjectURL(url);
+                resolve();
+            };
+            img.onerror = () => {
+                URL.revokeObjectURL(url);
+                reject(new Error('Failed to load SVG overlay'));
+            };
+            img.src = url;
+        });
+    } catch (err) {
+        console.warn('Failed to draw SVG overlay:', err);
+    }
+}
+
 /**
  * Rasterize a GeoJSON Leaflet map to PNG data URL (following Gem's guide)
  * @param {HTMLElement} liveContainer - The live map container element
@@ -2719,6 +2857,12 @@ async function rasterizeGeoJSONMap(liveContainer) {
         ctx.fillStyle = '#FFFFFF';
         ctx.fillRect(0, 0, width, height);
         
+        // 0. The offline basemap, when it sits under OSM tiles in its own
+        // pane, is drawn first so the tiles cover it as on screen.
+        for (const svg of liveContainer.querySelectorAll(`${BASEMAP_PANE} svg`)) {
+            await drawMapSvg(ctx, svg, mapRect);
+        }
+
         // 1. Draw tiles from THIS container only
         const tiles = liveContainer.querySelectorAll('.leaflet-tile');
         
@@ -2755,41 +2899,15 @@ async function rasterizeGeoJSONMap(liveContainer) {
         // Wait for all tiles to load
         await Promise.all(tilePromises);
         
-        // 2. Draw vector overlays (SVG paths for GeoJSON features)
+        // 2. Draw vector overlays (SVG paths for GeoJSON features). The
+        // basemap pane was drawn under the tiles already.
         const svgOverlays = liveContainer.querySelectorAll('svg:not(.leaflet-attribution-flag)');
-        
+
         for (const svg of svgOverlays) {
             // Skip attribution/control overlays
             if (svg.closest('.leaflet-control')) continue;
-            
-            try {
-                const svgRect = svg.getBoundingClientRect();
-                const offsetX = svgRect.left - mapRect.left;
-                const offsetY = svgRect.top - mapRect.top;
-                
-                // Serialize SVG
-                const serializer = new XMLSerializer();
-                const svgStr = serializer.serializeToString(svg);
-                const svgBlob = new Blob([svgStr], { type: 'image/svg+xml;charset=utf-8' });
-                const url = URL.createObjectURL(svgBlob);
-                
-                // Draw SVG overlay
-                await new Promise((resolve, reject) => {
-                    const img = new Image();
-                    img.onload = () => {
-                        ctx.drawImage(img, offsetX, offsetY, svgRect.width, svgRect.height);
-                        URL.revokeObjectURL(url);
-                        resolve();
-                    };
-                    img.onerror = () => {
-                        URL.revokeObjectURL(url);
-                        reject(new Error('Failed to load SVG overlay'));
-                    };
-                    img.src = url;
-                });
-            } catch (err) {
-                console.warn('Failed to draw SVG overlay:', err);
-            }
+            if (svg.closest(BASEMAP_PANE)) continue;
+            await drawMapSvg(ctx, svg, mapRect);
         }
         
         // 3. Draw marker icons if any
@@ -2858,6 +2976,14 @@ async function getRenderedContent(previewPanel, options = {}) {
     
     // Clone the preview panel to avoid modifying the actual DOM
     const clone = previewPanel.cloneNode(true);
+
+    // Inline math (math option) is copied as its TeX between dollars,
+    // which pastes as readable text where an inline SVG would not survive
+    clone.querySelectorAll('span[data-qd^="$"]').forEach(span => {
+        const marker = span.getAttribute('data-qd');
+        const tex = span.getAttribute('data-qd-source');
+        if (tex !== null) span.replaceWith(document.createTextNode(`${marker}${tex}${marker}`));
+    });
     
     // Process different fence types for rich copy
     try {
@@ -4796,6 +4922,7 @@ const DEFAULT_OPTIONS = {
     allowExternalFetch: true, // Allow fence renderers to fetch external resources (CDN, tiles, etc.)
     reference_links: false,   // Enable reference-style links [text][id]
     footnotes: false,         // Enable footnotes [^id]
+    math: false,              // Enable $…$ inline and $$…$$ display math
     lineNumbers: false,       // Show line numbers beside the source pane
     shortcuts: true,          // Keyboard shortcuts (mode, undo/redo, bold, italic, list indent)
     mount: 'replace',         // 'replace' — take over the container; 'append' — add the editor as a child
@@ -4812,6 +4939,9 @@ const DEFAULT_OPTIONS = {
 // object must be removed again: it would otherwise look like a loaded library
 // and no later render would retry.
 let pendingMathJaxConfig = null;
+
+/** Inline math spans in quikdown_bd output (math option): data-qd is the $ or $$ marker. */
+const INLINE_MATH = 'span[data-qd^="$"]';
 const MATHJAX_RETRY_MS = 5000;
 
 function configureMathJax() {
@@ -5348,13 +5478,15 @@ class QuikdownEditor {
                 display: inline;
             }
             .qde-preview .leaflet-container { box-sizing: border-box; }
-            .qde-preview .leaflet-container.qde-offline-map {
+            .qde-preview .leaflet-container.qde-offline-map,
+            .qde-preview .leaflet-container.qde-basemap-under-tiles {
                 background: #b8d4f0;
             }
             .qde-preview .leaflet-container.qde-offline-map path {
                 shape-rendering: geometricPrecision;
             }
-            .qde-dark .qde-preview .leaflet-container.qde-offline-map {
+            .qde-dark .qde-preview .leaflet-container.qde-offline-map,
+            .qde-dark .qde-preview .leaflet-container.qde-basemap-under-tiles {
                 background: #1a3048;
             }
 
@@ -5968,7 +6100,8 @@ class QuikdownEditor {
             inline_styles: this.options.inline_styles,
             allow_unsafe_html: allowHtml,
             reference_links: this.options.reference_links,
-            footnotes: this.options.footnotes
+            footnotes: this.options.footnotes,
+            math: this.options.math
         });
     }
 
@@ -5982,6 +6115,17 @@ class QuikdownEditor {
         } else {
             this.previewPanel.innerHTML = this._html;
             this._resolveImages();
+            // Typeset inline math is one unit, like a rendered fence:
+            // the caret must not land inside MathJax's output
+            const inlineMath = this.previewPanel.querySelectorAll(INLINE_MATH);
+            inlineMath.forEach(el => {
+                el.contentEditable = 'false';
+            });
+            // Load MathJax for inline math as renderMath does for math
+            // fences; with allowExternalFetch off only a bundled copy is used
+            if (inlineMath.length && this.options.allowExternalFetch && (!window.MathJax || !window.MathJax.typesetPromise)) {
+                this.ensureMathJaxLoaded();
+            }
 
             // Process all math elements with MathJax if loaded (like squibview)
             this._typesetMath(this.previewPanel);
@@ -6074,7 +6218,8 @@ class QuikdownEditor {
         this._html = this.previewPanel.innerHTML;
         const newMarkdown = quikdown_bd.toMarkdown(clonedPanel, {
             fence_plugin: this.createFencePlugin(),
-            allow_unsafe_html: this._parserHtmlOption()
+            allow_unsafe_html: this._parserHtmlOption(),
+            math: this.options.math
         });
 
         // Push previous state to undo stack (now that we know the new markdown)
@@ -6099,8 +6244,10 @@ class QuikdownEditor {
     preprocessSpecialElements(panel) {
         if (!panel) return;
         
-        // Restore non-editable complex fences from their data attributes
-        const complexFences = panel.querySelectorAll('[contenteditable="false"][data-qd-source]');
+        // Restore non-editable complex fences from their data attributes.
+        // Inline math spans also carry data-qd-source; quikdown_bd writes
+        // them back as $…$ itself.
+        const complexFences = panel.querySelectorAll(`[contenteditable="false"][data-qd-source]:not(${INLINE_MATH})`);
         complexFences.forEach(element => {
             const source = element.getAttribute('data-qd-source');
             const fence = element.getAttribute('data-qd-fence') || '```';
@@ -6459,7 +6606,7 @@ class QuikdownEditor {
      * not yet complete, so typesetPromise is not available immediately.
      */
     _typesetMath(root) {
-        const mathElements = (root || this.previewPanel || document).querySelectorAll('.math-display');
+        const mathElements = (root || this.previewPanel || document).querySelectorAll(`.math-display, ${INLINE_MATH}`);
         if (mathElements.length === 0) return;
         const elements = Array.from(mathElements);
 
@@ -6673,10 +6820,25 @@ class QuikdownEditor {
                 // Store back-reference for capture (per Gem's guide)
                 container._map = map; // Avoid window pollution
 
-                // Add basemap — vector (offline) or OSM tiles (online)
+                // Add basemap. The offline vector basemap is drawn whenever it
+                // is available. With allowExternalFetch the OSM tiles go on
+                // top of it: online they cover it, offline (tile errors) the
+                // country outlines show through.
                 let tileLayer = null;
                 const isDark = this.container.classList.contains('qde-dark');
-                if (!this.options.allowExternalFetch && window._qde_worldGeoJSON) {
+                if (window._qde_worldGeoJSON) {
+                    // Under tiles, the basemap needs its own pane below the
+                    // tile pane (z-index 200); vector layers otherwise draw in
+                    // the overlay pane, above the tiles.
+                    let basemapPane = {};
+                    if (!offlineVector) {
+                        // The offline map's sea colour, seen where tiles fail
+                        map.getContainer().classList.add('qde-basemap-under-tiles');
+                        const pane = map.createPane('qde-basemap');
+                        pane.style.zIndex = '150';
+                        pane.style.pointerEvents = 'none';
+                        basemapPane = { pane: 'qde-basemap', renderer: L.svg({ pane: 'qde-basemap' }) };
+                    }
                     const basemapStyle = (zoom) => ({
                         weight: zoom < 4 ? 0.45 : zoom < 6 ? 0.75 : (isDark ? 1 : 1.1),
                         color: isDark ? '#b8b8b8' : '#1a1a1a',
@@ -6692,6 +6854,7 @@ class QuikdownEditor {
 
                     // Country fills — SVG renderer (canvas tiles clip large polygons at low zoom)
                     const countriesLayer = L.geoJSON(window._qde_worldGeoJSON, {
+                        ...basemapPane,
                         smoothFactor: 1.5,
                         style: () => basemapStyle(map.getZoom()),
                         interactive: false
@@ -6701,6 +6864,7 @@ class QuikdownEditor {
                     let admin1Layer = null;
                     if (window._qde_admin1GeoJSON) {
                         admin1Layer = L.geoJSON(window._qde_admin1GeoJSON, {
+                            ...basemapPane,
                             smoothFactor: 1,
                             style: () => admin1Style(map.getZoom()),
                             interactive: false
@@ -6721,13 +6885,18 @@ class QuikdownEditor {
                     };
                     map.on('zoomend', syncBasemapForZoom);
                     syncBasemapForZoom();
-                } else if (this.options.allowExternalFetch) {
-                    // Standard OSM tiles. With allowExternalFetch off and no
-                    // offline basemap, the features are drawn with no
-                    // background and no tile requests are made.
+                }
+                if (this.options.allowExternalFetch) {
+                    // Standard OSM tiles. With allowExternalFetch off no tile
+                    // requests are made; with no offline basemap either, the
+                    // features are drawn with no background.
                     tileLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
                         attribution: '',
-                        crossOrigin: 'anonymous' // Important for canvas capture
+                        crossOrigin: 'anonymous', // Important for canvas capture
+                        // A tile that fails (offline, blocked) is drawn as a
+                        // transparent pixel, so the basemap shows through
+                        // instead of a broken image.
+                        errorTileUrl: 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'
                     });
                     tileLayer.addTo(map);
                 }
@@ -6772,11 +6941,16 @@ class QuikdownEditor {
         
         // Check if Leaflet is already loaded
         const runRender = () => {
-            const needBasemap = !this.options.allowExternalFetch
-                && !window._qde_worldGeoJSON
+            const needBasemap = !window._qde_worldGeoJSON
                 && typeof window._qde_ensureBasemap === 'function';
             if (needBasemap) {
                 window._qde_ensureBasemap(this.options.assetBase).then(() => renderMap()).catch(err => {
+                    // With tiles allowed the map is still useful without the
+                    // basemap; offline there is nothing else to draw on.
+                    if (this.options.allowExternalFetch) {
+                        renderMap();
+                        return;
+                    }
                     const el = document.getElementById(mapId + '-container');
                     if (el) {
                         el.innerHTML = `<pre class="qde-error">Basemap load failed: ${this.escapeHtml(err.message)}</pre>`;
@@ -7353,6 +7527,88 @@ class QuikdownEditor {
     }
     
     /**
+     * Render the current markdown again after a rendering option changed.
+     * The markdown is unchanged, so this is not an edit: the undo history
+     * is not touched and onChange is not called. onRender still fires.
+     * @private
+     */
+    _rerender() {
+        if (this._destroyed) return;
+        // Apply any edit still waiting on the debounce timer first
+        this.flush();
+        this._html = this._markdown.trim() ? this._renderMarkdown(this._markdown) : '';
+        if (this.currentMode !== 'source') {
+            this._renderPreview();
+        } else {
+            this._previewFresh = false;
+            this._blocks = null;
+        }
+    }
+
+    /**
+     * Turn footnotes ([^id] references and [^id]: definitions) on or off
+     * and render the preview again. Not an edit: the undo history and
+     * onChange are not affected.
+     * @param {boolean} enabled
+     */
+    setFootnotes(enabled) {
+        enabled = !!enabled;
+        if (!!this.options.footnotes === enabled) return;
+        this.options.footnotes = enabled;
+        this._rerender();
+    }
+
+    /**
+     * Whether footnotes are on.
+     * @returns {boolean}
+     */
+    getFootnotes() {
+        return !!this.options.footnotes;
+    }
+
+    /**
+     * Turn reference-style links ([text][id] with [id]: url definitions)
+     * on or off and render the preview again. Not an edit: the undo
+     * history and onChange are not affected.
+     * @param {boolean} enabled
+     */
+    setReferenceLinks(enabled) {
+        enabled = !!enabled;
+        if (!!this.options.reference_links === enabled) return;
+        this.options.reference_links = enabled;
+        this._rerender();
+    }
+
+    /**
+     * Whether reference-style links are on.
+     * @returns {boolean}
+     */
+    getReferenceLinks() {
+        return !!this.options.reference_links;
+    }
+
+    /**
+     * Turn dollar math ($…$ inline, $$…$$ display) on or off and render
+     * the preview again. Not an edit: the undo history and onChange are
+     * not affected.
+     * @param {boolean} enabled
+     */
+    setMath(enabled) {
+        enabled = !!enabled;
+        if (!!this.options.math === enabled) return;
+        this.options.math = enabled;
+        this._rerender();
+    }
+
+    /**
+     * Whether dollar math is on.
+     * @returns {boolean}
+     */
+    getMath() {
+        return !!this.options.math;
+    }
+
+    /**
      * Show or hide line numbers beside the source pane.
      * @param {boolean} enabled
      */
@@ -7836,7 +8092,7 @@ class QuikdownEditor {
         };
         mark(clone, locate);
         this.preprocessSpecialElements(clone);
-        return quikdown_bd.toMarkdown(clone, { fence_plugin: this.createFencePlugin(), allow_unsafe_html: this._parserHtmlOption() });
+        return quikdown_bd.toMarkdown(clone, { fence_plugin: this.createFencePlugin(), allow_unsafe_html: this._parserHtmlOption(), math: this.options.math });
     }
 
     /**

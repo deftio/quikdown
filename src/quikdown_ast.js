@@ -122,6 +122,15 @@ function parseBlocks(text, options) {
             continue;
         }
 
+        // Display math block (math option): a code block with lang "math"
+        // and fence "$$", as in quikdown's HTML output
+        const mathBlock = options.math ? matchMathBlock(lines, i) : null;
+        if (mathBlock) {
+            blocks.push({ type: 'code_block', lang: 'math', content: mathBlock.content, fence: '$$' });
+            i = mathBlock.nextIndex;
+            continue;
+        }
+
         // Horizontal rule
         if (/^---+\s*$/.test(line) || /^\*\*\*+\s*$/.test(line) || /^___+\s*$/.test(line)) {
             blocks.push({ type: 'hr' });
@@ -209,6 +218,7 @@ function parseBlocks(text, options) {
 
             // Stop on block elements
             if (/^(```|~~~)/.test(pLine)) break;
+            if (options.math && matchMathBlock(lines, i)) break;
             if (/^#{1,6}\s/.test(pLine)) break;
             if (/^---+\s*$/.test(pLine) || /^\*\*\*+\s*$/.test(pLine) || /^___+\s*$/.test(pLine)) break;
             if (/^>\s*/.test(pLine)) break;
@@ -234,6 +244,58 @@ function parseBlocks(text, options) {
     }
 
     return blocks;
+}
+
+/**
+ * Display math block at line `i` (math option): `$$` alone on a line, the
+ * TeX, then `$$` alone on a line; or `$$TeX$$` alone on one line. An
+ * unclosed or empty block is not math.
+ * @returns {{content: string, nextIndex: number}|null}
+ */
+function matchMathBlock(lines, i) {
+    const single = lines[i].match(/^\$\$([^$]+)\$\$[ \t]*$/);
+    if (single) {
+        return single[1].trim() ? { content: single[1].trim(), nextIndex: i + 1 } : null;
+    }
+    if (!/^\$\$[ \t]*$/.test(lines[i])) return null;
+    for (let j = i + 1; j < lines.length; j++) {
+        if (/^\$\$[ \t]*$/.test(lines[j])) {
+            const content = lines.slice(i + 1, j).join('\n').trim();
+            return content ? { content, nextIndex: j + 1 } : null;
+        }
+    }
+    return null;
+}
+
+/**
+ * Inline math at `pos` (math option), following quikdown's rules: the
+ * opening $ is not followed by whitespace, the closing $ is not preceded
+ * by whitespace or followed by a digit, \$ inside is part of the TeX, and
+ * the span stays on one line and takes in no code span. $$TeX$$ is inline
+ * math too; an empty `$$ $$` is text, and both markers are used up.
+ * @returns {{value: string|null, end: number}|null} value null: text up to end
+ */
+function matchInlineMath(text, pos) {
+    if (text[pos + 1] === '$') {
+        const close = text.indexOf('$$', pos + 2);
+        if (close === -1) return null;
+        const value = text.slice(pos + 2, close);
+        if (/[\n$`]/.test(value)) return null;
+        return { value: value.trim() ? value : null, end: close + 2 };
+    }
+    if (!text[pos + 1] || /\s/.test(text[pos + 1])) return null;
+    for (let k = pos + 1; k < text.length; k++) {
+        const ch = text[k];
+        if (ch === '\\' && text[k + 1] === '$') {
+            k++;
+        } else if (ch === '\n' || ch === '`') {
+            return null;
+        } else if (ch === '$') {
+            if (/\s/.test(text[k - 1]) || /\d/.test(text[k + 1] || '')) return null;
+            return { value: text.slice(pos + 1, k), end: k + 1 };
+        }
+    }
+    return null;
 }
 
 /**
@@ -477,6 +539,7 @@ const INLINE_URL = /(https?:\/\/[^\s<>[\]]+)/y;
 // eslint-disable-next-line security/detect-unsafe-regex -- linear: the two alternatives differ on their first char, so each input has only one match path
 const INLINE_DESTINATION = /\(((?:[^()]|\([^()]*\))+)\)/y;
 const INLINE_MARKER = /[`*_~![\n]|https?:\/\//g;
+const INLINE_MARKER_MATH = /[`*_~![\n$\\]|https?:\/\//g;
 
 function matchAt(pattern, text, index) {
     pattern.lastIndex = index;
@@ -592,6 +655,23 @@ function parseInline(text, options) {
             continue;
         }
 
+        // Inline math (math option): $TeX$ or $$TeX$$; \$ is a literal dollar
+        if (options.math) {
+            if (ch === '\\' && text[pos + 1] === '$') {
+                nodes.push({ type: 'text', value: '$' });
+                pos += 2;
+                continue;
+            }
+            const mathMatch = ch === '$' ? matchInlineMath(text, pos) : null;
+            if (mathMatch) {
+                nodes.push(mathMatch.value === null
+                    ? { type: 'text', value: text.slice(pos, mathMatch.end) }
+                    : { type: 'math_inline', value: mathMatch.value });
+                pos = mathMatch.end;
+                continue;
+            }
+        }
+
         // Bold: **text** or __text__
         const boldMatch = matchAt(INLINE_BOLD, text, pos);
         if (boldMatch) {
@@ -646,7 +726,7 @@ function parseInline(text, options) {
 
         // Plain text: consume up to the next potential inline marker. A
         // newline is a marker so the hard-break check runs on every line.
-        const marker = matchAt(INLINE_MARKER, text, pos);
+        const marker = matchAt(options.math ? INLINE_MARKER_MATH : INLINE_MARKER, text, pos);
         if (!marker) {
             nodes.push({ type: 'text', value: text.slice(pos) });
             break;

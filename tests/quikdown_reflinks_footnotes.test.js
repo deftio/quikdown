@@ -945,3 +945,33 @@ describe('Reference definitions survive the HTML to markdown round trip', () => 
     });
 });
 
+
+// Definitions at the end used to leave their blank line in the last
+// paragraph (<p>text\n</p>); the round trip then wrote a line holding a
+// single space before the footnote definitions.
+describe('Stripped definitions leave no trailing blank line', () => {
+    const roundTrip = (md, options) => quikdown_bd.toMarkdown(quikdown_bd(md, options));
+
+    test('the last paragraph has no trailing newline', () => {
+        expect(quikdown('Text[^1].\n\n[^1]: The note.', { footnotes: true })).toMatch(/^<p>Text<sup[^]*<\/sup>\.<\/p><section/);
+        expect(quikdown('See [x][a].\n\n[a]: http://e.x\n', { reference_links: true })).not.toContain('\n</p>');
+    });
+
+    test.each([
+        'Text with a note[^1].\n\n[^1]: The note.',
+        'A[^1].\n\nB para.\n\n[^1]: N.',
+        '- item[^1]\n\n[^1]: N.',
+        '> quote[^1]\n\n[^1]: N.',
+        '```\ncode\n```\n\nA[^1]\n\n[^1]: N.',
+    ])('footnotes round-trip exactly: %j', (md) => {
+        expect(roundTrip(md, { footnotes: true })).toBe(md);
+    });
+
+    test('blank lines and trailing newlines after the definitions do not matter', () => {
+        expect(roundTrip('A[^1].\n\n[^1]: N.\n\n\n', { footnotes: true })).toBe('A[^1].\n\n[^1]: N.');
+    });
+
+    test('a document without definitions is unchanged', () => {
+        expect(quikdown('A\n', { footnotes: true })).toBe(quikdown('A\n'));
+    });
+});

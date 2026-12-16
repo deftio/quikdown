@@ -478,8 +478,10 @@ function makeLeaflet({ zoom = 3, bounds = boundsOf(10, 20, 30, 40), tilePane = d
     const handlers = {};
     const onMap = new Set();
     const made = { tile: [], geo: [] };
+    const panes = {};
     const map = {
         zoom,
+        createPane: jest.fn(name => { panes[name] = document.createElement('div'); return panes[name]; }),
         getContainer: jest.fn(() => document.getElementById(map.id)),
         getPane: jest.fn(() => tilePane),
         getZoom: jest.fn(() => map.zoom),
@@ -505,8 +507,9 @@ function makeLeaflet({ zoom = 3, bounds = boundsOf(10, 20, 30, 40), tilePane = d
         map: jest.fn((id, options) => { map.id = id; map.options = options; return map; }),
         tileLayer: jest.fn((url, options) => { const l = layer(url, options); made.tile.push(l); return l; }),
         geoJSON: jest.fn((data, options) => { const l = layer(data, options); made.geo.push(l); return l; }),
+        svg: jest.fn(options => ({ svgRenderer: true, ...options })),
     };
-    return { L, map, handlers, onMap, made, tilePane };
+    return { L, map, handlers, onMap, made, tilePane, panes };
 }
 
 const POINTS = '{"type":"FeatureCollection","features":[]}';
@@ -530,8 +533,10 @@ describe('renderGeoJSON', () => {
         expect(mapDiv.classList.contains('qde-offline-map')).toBe(false);
         expect(leaflet.L.tileLayer).toHaveBeenCalledWith(
             'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
-            { attribution: '', crossOrigin: 'anonymous' }
+            { attribution: '', crossOrigin: 'anonymous', errorTileUrl: expect.stringMatching(/^data:image\/gif;base64,/) }
         );
+        // No offline basemap available: no basemap pane either
+        expect(leaflet.map.createPane).not.toHaveBeenCalled();
         const [tiles] = leaflet.made.tile;
         const [features] = leaflet.made.geo;
         expect(features.data).toEqual({ type: 'FeatureCollection', features: [] });
@@ -721,6 +726,80 @@ describe('renderGeoJSON', () => {
         expect(leaflet.L.map).toHaveBeenCalledTimes(1);
         expect(leaflet.made.geo[0].data).toBe(window._qde_worldGeoJSON);
         expect(leaflet.L.tileLayer).not.toHaveBeenCalled();
+    });
+
+    test('online with a world basemap (#59): basemap in its own pane under the tiles', async () => {
+        const leaflet = makeLeaflet({ zoom: 5 });
+        window.L = leaflet.L;
+        window._qde_worldGeoJSON = { type: 'FeatureCollection', features: ['world'] };
+        window._qde_admin1GeoJSON = { type: 'FeatureCollection', features: ['admin1'] };
+        await makeEditor({ allowExternalFetch: true, theme: 'light' });
+        await editor.setMarkdown(fence('geojson', POINTS));
+        await settle();
+
+        const container = preview('.geojson-container');
+        // The online map keeps its settings: animated, no bounds, tile pane shown
+        expect(leaflet.L.map).toHaveBeenCalledWith(expect.any(String), { zoomAnimation: true, fadeAnimation: true });
+        expect(container.firstElementChild.classList.contains('qde-offline-map')).toBe(false);
+        expect(container.firstElementChild.classList.contains('qde-basemap-under-tiles')).toBe(true);
+        expect(leaflet.tilePane.style.display).toBe('');
+
+        // The basemap pane sits below Leaflet's tile pane (z-index 200)
+        expect(leaflet.map.createPane).toHaveBeenCalledWith('qde-basemap');
+        const pane = leaflet.panes['qde-basemap'];
+        expect(Number(pane.style.zIndex)).toBeLessThan(200);
+        expect(pane.style.pointerEvents).toBe('none');
+        expect(leaflet.L.svg).toHaveBeenCalledWith({ pane: 'qde-basemap' });
+
+        const [countries, admin1, features] = leaflet.made.geo;
+        expect(countries.data).toBe(window._qde_worldGeoJSON);
+        expect(countries.options).toMatchObject({ pane: 'qde-basemap', renderer: { svgRenderer: true, pane: 'qde-basemap' }, interactive: false });
+        expect(admin1.options).toMatchObject({ pane: 'qde-basemap', interactive: false });
+        expect(leaflet.onMap.has(countries)).toBe(true);
+        expect(leaflet.onMap.has(admin1)).toBe(true);
+        // The data is drawn in the default overlay pane, above the tiles
+        expect(features.options).toBeUndefined();
+
+        // The OSM tiles are added too, with a transparent pixel for failed tiles
+        expect(leaflet.L.tileLayer).toHaveBeenCalledTimes(1);
+        const [tiles] = leaflet.made.tile;
+        expect(tiles.options.errorTileUrl).toMatch(/^data:image\/gif;base64,/);
+        expect(leaflet.onMap.has(tiles)).toBe(true);
+        expect(container._tileLayer).toBe(tiles);
+    });
+
+    test('online (#59): loads the offline basemap before drawing when it is not loaded yet', async () => {
+        const leaflet = makeLeaflet();
+        window.L = leaflet.L;
+        let finish;
+        window._qde_ensureBasemap = jest.fn(() => new Promise(resolve => { finish = resolve; }));
+        await makeEditor({ allowExternalFetch: true, assetBase: 'https://example.test/dist/' });
+        await editor.setMarkdown(fence('geojson', POINTS));
+        await settle();
+
+        expect(window._qde_ensureBasemap).toHaveBeenCalledWith('https://example.test/dist/');
+        expect(leaflet.L.map).not.toHaveBeenCalled();
+
+        window._qde_worldGeoJSON = { type: 'FeatureCollection', features: [] };
+        finish();
+        await flush();
+        expect(leaflet.L.map).toHaveBeenCalledTimes(1);
+        expect(leaflet.made.geo[0].data).toBe(window._qde_worldGeoJSON);
+        expect(leaflet.L.tileLayer).toHaveBeenCalledTimes(1);
+    });
+
+    test('online (#59): a basemap that fails to load still gives a map with tiles', async () => {
+        const leaflet = makeLeaflet();
+        window.L = leaflet.L;
+        window._qde_ensureBasemap = jest.fn(() => Promise.reject(new Error('offline')));
+        await makeEditor({ allowExternalFetch: true });
+        await editor.setMarkdown(fence('geojson', POINTS));
+        await settle();
+
+        expect(preview('.geojson-container pre.qde-error')).toBeNull();
+        expect(leaflet.L.map).toHaveBeenCalledTimes(1);
+        expect(leaflet.L.tileLayer).toHaveBeenCalledTimes(1);
+        expect(leaflet.map.createPane).not.toHaveBeenCalled();
     });
 
     test('offline: reports a basemap that fails to load', async () => {

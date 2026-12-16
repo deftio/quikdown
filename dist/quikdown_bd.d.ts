@@ -14,6 +14,11 @@ export interface ToMarkdownOptions {
      * is written back as `\<…` so it stays text when rendered again. Default: false.
      */
     allow_unsafe_html?: QuikdownOptions['allow_unsafe_html'];
+    /**
+     * The math option used to render. When set, text that would read back as
+     * math (`$x$`) has its dollars escaped (`\$x\$`) so it stays text. Default: false.
+     */
+    math?: boolean;
 }
 
 /**

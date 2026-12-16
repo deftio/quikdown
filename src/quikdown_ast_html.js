@@ -462,6 +462,10 @@ function renderNode(node, getAttr, options) {
         case 'code':
             return `<code${getAttr('code')}>${escapeHtml(node.value || '')}</code>`;
 
+        case 'math_inline':
+            // \(…\) as in quikdown's HTML, for MathJax or KaTeX auto-render
+            return `<span${getAttr('math')}>\\(${escapeHtml(node.value || '')}\\)</span>`;
+
         case 'link': {
             const sanitizedHref = sanitizeUrl(node.url, options.allow_unsafe_urls);
             const isExternal = /^https?:\/\//i.test(sanitizedHref);

@@ -12,6 +12,8 @@ export interface ASTHtmlOptions {
      * `false` shows them literally. Same as the quikdown() option. Default: true.
      */
     decode_entities?: boolean;
+    /** Parse dollar math when the input is markdown. Same as the quikdown() option. Default: false. */
+    math?: boolean;
 }
 
 /**

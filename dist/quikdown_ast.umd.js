@@ -38,7 +38,7 @@
         // Normalize line endings (handle CRLF, CR, LF uniformly)
         const text = markdown.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
 
-        const children = parseBlocks(text);
+        const children = parseBlocks(text, options);
 
         return {
             type: 'document',
@@ -134,6 +134,15 @@
                 continue;
             }
 
+            // Display math block (math option): a code block with lang "math"
+            // and fence "$$", as in quikdown's HTML output
+            const mathBlock = options.math ? matchMathBlock(lines, i) : null;
+            if (mathBlock) {
+                blocks.push({ type: 'code_block', lang: 'math', content: mathBlock.content, fence: '$$' });
+                i = mathBlock.nextIndex;
+                continue;
+            }
+
             // Horizontal rule
             if (/^---+\s*$/.test(line) || /^\*\*\*+\s*$/.test(line) || /^___+\s*$/.test(line)) {
                 blocks.push({ type: 'hr' });
@@ -148,7 +157,7 @@
                 blocks.push({
                     type: 'heading',
                     level: hashes.length,
-                    children: parseInline(content)
+                    children: parseInline(content, options)
                 });
                 i++;
                 continue;
@@ -156,7 +165,7 @@
 
             // Table (look for separator line)
             if (line.includes('|')) {
-                const tableResult = tryParseTable(lines, i);
+                const tableResult = tryParseTable(lines, i, options);
                 if (tableResult) {
                     blocks.push(tableResult.node);
                     i = tableResult.nextIndex;
@@ -191,12 +200,12 @@
                     blocks.push({
                         type: 'alert',
                         alertType,
-                        children: parseBlocks(quoteLines.slice(1).join('\n'))
+                        children: parseBlocks(quoteLines.slice(1).join('\n'), options)
                     });
                 } else {
                     blocks.push({
                         type: 'blockquote',
-                        children: parseBlocks(quoteLines.join('\n'))
+                        children: parseBlocks(quoteLines.join('\n'), options)
                     });
                 }
                 continue;
@@ -205,7 +214,7 @@
             // List (ordered or unordered)
             const listMatch = line.match(/^(\s*)([*\-+]|\d+\.)\s+(.*)$/);
             if (listMatch) {
-                const listResult = parseList(lines, i);
+                const listResult = parseList(lines, i, options);
                 blocks.push(listResult.node);
                 i = listResult.nextIndex;
                 continue;
@@ -221,6 +230,7 @@
 
                 // Stop on block elements
                 if (/^(```|~~~)/.test(pLine)) break;
+                if (options.math && matchMathBlock(lines, i)) break;
                 if (/^#{1,6}\s/.test(pLine)) break;
                 if (/^---+\s*$/.test(pLine) || /^\*\*\*+\s*$/.test(pLine) || /^___+\s*$/.test(pLine)) break;
                 if (/^>\s*/.test(pLine)) break;
@@ -241,11 +251,63 @@
 
             blocks.push({
                 type: 'paragraph',
-                children: parseInline(paragraphLines.join('\n'))
+                children: parseInline(paragraphLines.join('\n'), options)
             });
         }
 
         return blocks;
+    }
+
+    /**
+     * Display math block at line `i` (math option): `$$` alone on a line, the
+     * TeX, then `$$` alone on a line; or `$$TeX$$` alone on one line. An
+     * unclosed or empty block is not math.
+     * @returns {{content: string, nextIndex: number}|null}
+     */
+    function matchMathBlock(lines, i) {
+        const single = lines[i].match(/^\$\$([^$]+)\$\$[ \t]*$/);
+        if (single) {
+            return single[1].trim() ? { content: single[1].trim(), nextIndex: i + 1 } : null;
+        }
+        if (!/^\$\$[ \t]*$/.test(lines[i])) return null;
+        for (let j = i + 1; j < lines.length; j++) {
+            if (/^\$\$[ \t]*$/.test(lines[j])) {
+                const content = lines.slice(i + 1, j).join('\n').trim();
+                return content ? { content, nextIndex: j + 1 } : null;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Inline math at `pos` (math option), following quikdown's rules: the
+     * opening $ is not followed by whitespace, the closing $ is not preceded
+     * by whitespace or followed by a digit, \$ inside is part of the TeX, and
+     * the span stays on one line and takes in no code span. $$TeX$$ is inline
+     * math too; an empty `$$ $$` is text, and both markers are used up.
+     * @returns {{value: string|null, end: number}|null} value null: text up to end
+     */
+    function matchInlineMath(text, pos) {
+        if (text[pos + 1] === '$') {
+            const close = text.indexOf('$$', pos + 2);
+            if (close === -1) return null;
+            const value = text.slice(pos + 2, close);
+            if (/[\n$`]/.test(value)) return null;
+            return { value: value.trim() ? value : null, end: close + 2 };
+        }
+        if (!text[pos + 1] || /\s/.test(text[pos + 1])) return null;
+        for (let k = pos + 1; k < text.length; k++) {
+            const ch = text[k];
+            if (ch === '\\' && text[k + 1] === '$') {
+                k++;
+            } else if (ch === '\n' || ch === '`') {
+                return null;
+            } else if (ch === '$') {
+                if (/\s/.test(text[k - 1]) || /\d/.test(text[k + 1] || '')) return null;
+                return { value: text.slice(pos + 1, k), end: k + 1 };
+            }
+        }
+        return null;
     }
 
     /**
@@ -286,7 +348,7 @@
         const headers = [];
         for (let c = 0; c < colCount; c++) {
             const cell = c < headerCells.length ? headerCells[c] : '';
-            headers.push(parseInline(cell.trim()));
+            headers.push(parseInline(cell.trim(), options));
         }
 
         // Parse body rows, normalized to colCount
@@ -300,7 +362,7 @@
             const row = [];
             for (let c = 0; c < colCount; c++) {
                 const cell = c < cells.length ? cells[c] : '';
-                row.push(parseInline(cell.trim()));
+                row.push(parseInline(cell.trim(), options));
             }
             rows.push(row);
             i++;
@@ -378,7 +440,7 @@
                 if (lastText !== null && isAstListContinuation(line) && astIndentWidth(line) >= baseIndent) {
                     const sep = /( {2}|\\)$/.test(lastText) ? '\n' : ' ';
                     lastText += sep + line.trim();
-                    items[items.length - 1].children = parseInline(lastText);
+                    items[items.length - 1].children = parseInline(lastText, options);
                     i++;
                     continue;
                 }
@@ -416,7 +478,7 @@
 
                 if (subLines.length > 0 && items.length > 0) {
                     // Add nested list to last item
-                    const nestedResult = parseList(subLines, 0);
+                    const nestedResult = parseList(subLines, 0, options);
                     const lastItem = items[items.length - 1];
                     /* istanbul ignore next -- defensive: parseInline always returns an array */
                     if (!lastItem.children) {
@@ -445,7 +507,7 @@
             } else {
                 lastText = content;
             }
-            itemNode.children = parseInline(lastText);
+            itemNode.children = parseInline(lastText, options);
 
             items.push(itemNode);
             i++;
@@ -489,6 +551,7 @@
     // eslint-disable-next-line security/detect-unsafe-regex -- linear: the two alternatives differ on their first char, so each input has only one match path
     const INLINE_DESTINATION = /\(((?:[^()]|\([^()]*\))+)\)/y;
     const INLINE_MARKER = /[`*_~![\n]|https?:\/\//g;
+    const INLINE_MARKER_MATH = /[`*_~![\n$\\]|https?:\/\//g;
 
     function matchAt(pattern, text, index) {
         pattern.lastIndex = index;
@@ -553,7 +616,7 @@
                 if (beforeText.endsWith('  ') || beforeText.endsWith('\\')) {
                     const cleanText = beforeText.replace(/\\$/, '').replace(/  +$/, '');
                     if (cleanText) {
-                        nodes.push(...parseInlineContent(cleanText));
+                        nodes.push(...parseInlineContent(cleanText, options));
                     }
                     nodes.push({ type: 'br' });
                     pos = newlineAt + 1;
@@ -585,7 +648,7 @@
                 const node = {
                     type: 'link',
                     url: url.trim(),
-                    children: parseInlineContent(link.label)
+                    children: parseInlineContent(link.label, options)
                 };
                 if (title) node.title = title;
                 nodes.push(node);
@@ -604,12 +667,29 @@
                 continue;
             }
 
+            // Inline math (math option): $TeX$ or $$TeX$$; \$ is a literal dollar
+            if (options.math) {
+                if (ch === '\\' && text[pos + 1] === '$') {
+                    nodes.push({ type: 'text', value: '$' });
+                    pos += 2;
+                    continue;
+                }
+                const mathMatch = ch === '$' ? matchInlineMath(text, pos) : null;
+                if (mathMatch) {
+                    nodes.push(mathMatch.value === null
+                        ? { type: 'text', value: text.slice(pos, mathMatch.end) }
+                        : { type: 'math_inline', value: mathMatch.value });
+                    pos = mathMatch.end;
+                    continue;
+                }
+            }
+
             // Bold: **text** or __text__
             const boldMatch = matchAt(INLINE_BOLD, text, pos);
             if (boldMatch) {
                 nodes.push({
                     type: 'strong',
-                    children: parseInlineContent(boldMatch[2])
+                    children: parseInlineContent(boldMatch[2], options)
                 });
                 pos += boldMatch[0].length;
                 continue;
@@ -620,7 +700,7 @@
             if (strikeMatch) {
                 nodes.push({
                     type: 'del',
-                    children: parseInlineContent(strikeMatch[1])
+                    children: parseInlineContent(strikeMatch[1], options)
                 });
                 pos += strikeMatch[0].length;
                 continue;
@@ -634,7 +714,7 @@
             if (emMatch) {
                 nodes.push({
                     type: 'em',
-                    children: parseInlineContent(emMatch[1])
+                    children: parseInlineContent(emMatch[1], options)
                 });
                 pos += emMatch[0].length;
                 continue;
@@ -658,7 +738,7 @@
 
             // Plain text: consume up to the next potential inline marker. A
             // newline is a marker so the hard-break check runs on every line.
-            const marker = matchAt(INLINE_MARKER, text, pos);
+            const marker = matchAt(options.math ? INLINE_MARKER_MATH : INLINE_MARKER, text, pos);
             if (!marker) {
                 nodes.push({ type: 'text', value: text.slice(pos) });
                 break;
@@ -683,7 +763,7 @@
         // For simple nested content, use parseInline
         // But handle newlines as spaces for inline content
         const normalized = text.replace(/\n/g, ' ');
-        return parseInline(normalized);
+        return parseInline(normalized, options);
     }
 
     /**

@@ -114,6 +114,7 @@ const editor = new QuikdownEditor('#editor', {
 | `allowExternalFetch` | boolean | `true` | Let fence renderers fetch external resources (CDN scripts, map tiles). The standalone build defaults to `false` |
 | `reference_links` | boolean | `false` | Enable reference-style links (`[text][id]`) |
 | `footnotes` | boolean | `false` | Enable footnotes (`[^id]`) |
+| `math` | boolean | `false` | Dollar math: `$…$` inline and `$$…$$` display, typeset with MathJax. The markdown keeps the dollars. See the parser's [`math` option](api-reference.md#math-option) (v1.3.8+) |
 | `lineNumbers` | boolean | `false` | Show line numbers beside the source pane (see [`setLineNumbers()`](#setlinenumbersenabled--getlinenumbers)) |
 | `shortcuts` | boolean | `true` | Keyboard shortcuts for the editor that has focus (see [Keyboard Shortcuts](#keyboard-shortcuts)) |
 | `mount` | string | `'replace'` | `'replace'` takes over the container; `'append'` adds the editor as a child and leaves the container's other content alone |
@@ -266,6 +267,24 @@ Enables or disables lazy linefeeds (single \n becomes `<br>`).
 ```javascript
 editor.setLazyLinefeeds(true);
 ```
+
+#### `setFootnotes(enabled)` / `getFootnotes()`
+
+Turns footnotes on or off and renders the preview again (v1.3.8+). The markdown does not change, so this is not an edit: the undo history is not touched and `onChange` is not called. `onRender` fires as for any render.
+
+```javascript
+viewMenu.footnotes.onclick = () => editor.setFootnotes(!editor.getFootnotes());
+```
+
+#### `setReferenceLinks(enabled)` / `getReferenceLinks()`
+
+The same for reference-style links (v1.3.8+).
+
+#### `setMath(enabled)` / `getMath()`
+
+The same for dollar math (v1.3.8+).
+
+`setLazyLinefeeds()` and `setAllowUnsafeHTML()` predate these setters and still call `onChange` (with `source: 'api'`) when they render again.
 
 #### `setDebounceDelay(delay)`
 

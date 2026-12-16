@@ -12,6 +12,8 @@ interface ASTNode {
     lang?: string;
     /** code_block: the rest of the info string after the language, when present. */
     meta?: string;
+    /** code_block: the fence marker (```, ~~~, or $$ for a display math block). */
+    fence?: string;
     content?: string;
     ordered?: boolean;
     items?: ASTNode[];
@@ -28,6 +30,12 @@ interface ASTDocument {
 }
 
 interface ASTOptions {
+    /**
+     * Parse dollar math, as the quikdown() option: `$…$` becomes a
+     * `math_inline` node with the TeX in `value`, and a `$$` block a
+     * `code_block` with lang `math` and fence `$$`. Default: false.
+     */
+    math?: boolean;
     /** Options passed through to the parser. */
     [key: string]: unknown;
 }

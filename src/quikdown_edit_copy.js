@@ -204,6 +204,45 @@ async function svgToPng(svgElement, needsWhiteBackground = false) {
     });
 }
 
+/** Leaflet pane that holds the offline basemap when it sits under OSM tiles. */
+const BASEMAP_PANE = '.leaflet-qde-basemap-pane';
+
+/**
+ * Draw one of a map's SVG layers onto the capture canvas at its place in the map.
+ * @param {CanvasRenderingContext2D} ctx
+ * @param {SVGElement} svg
+ * @param {DOMRect} mapRect - the map container's bounding rect
+ */
+async function drawMapSvg(ctx, svg, mapRect) {
+    try {
+        const svgRect = svg.getBoundingClientRect();
+        const offsetX = svgRect.left - mapRect.left;
+        const offsetY = svgRect.top - mapRect.top;
+
+        // Serialize SVG
+        const serializer = new XMLSerializer();
+        const svgStr = serializer.serializeToString(svg);
+        const svgBlob = new Blob([svgStr], { type: 'image/svg+xml;charset=utf-8' });
+        const url = URL.createObjectURL(svgBlob);
+
+        await new Promise((resolve, reject) => {
+            const img = new Image();
+            img.onload = () => {
+                ctx.drawImage(img, offsetX, offsetY, svgRect.width, svgRect.height);
+                URL.revokeObjectURL(url);
+                resolve();
+            };
+            img.onerror = () => {
+                URL.revokeObjectURL(url);
+                reject(new Error('Failed to load SVG overlay'));
+            };
+            img.src = url;
+        });
+    } catch (err) {
+        console.warn('Failed to draw SVG overlay:', err);
+    }
+}
+
 /**
  * Rasterize a GeoJSON Leaflet map to PNG data URL (following Gem's guide)
  * @param {HTMLElement} liveContainer - The live map container element
@@ -244,6 +283,12 @@ async function rasterizeGeoJSONMap(liveContainer) {
         ctx.fillStyle = '#FFFFFF';
         ctx.fillRect(0, 0, width, height);
         
+        // 0. The offline basemap, when it sits under OSM tiles in its own
+        // pane, is drawn first so the tiles cover it as on screen.
+        for (const svg of liveContainer.querySelectorAll(`${BASEMAP_PANE} svg`)) {
+            await drawMapSvg(ctx, svg, mapRect);
+        }
+
         // 1. Draw tiles from THIS container only
         const tiles = liveContainer.querySelectorAll('.leaflet-tile');
         
@@ -280,41 +325,15 @@ async function rasterizeGeoJSONMap(liveContainer) {
         // Wait for all tiles to load
         await Promise.all(tilePromises);
         
-        // 2. Draw vector overlays (SVG paths for GeoJSON features)
+        // 2. Draw vector overlays (SVG paths for GeoJSON features). The
+        // basemap pane was drawn under the tiles already.
         const svgOverlays = liveContainer.querySelectorAll('svg:not(.leaflet-attribution-flag)');
-        
+
         for (const svg of svgOverlays) {
             // Skip attribution/control overlays
             if (svg.closest('.leaflet-control')) continue;
-            
-            try {
-                const svgRect = svg.getBoundingClientRect();
-                const offsetX = svgRect.left - mapRect.left;
-                const offsetY = svgRect.top - mapRect.top;
-                
-                // Serialize SVG
-                const serializer = new XMLSerializer();
-                const svgStr = serializer.serializeToString(svg);
-                const svgBlob = new Blob([svgStr], { type: 'image/svg+xml;charset=utf-8' });
-                const url = URL.createObjectURL(svgBlob);
-                
-                // Draw SVG overlay
-                await new Promise((resolve, reject) => {
-                    const img = new Image();
-                    img.onload = () => {
-                        ctx.drawImage(img, offsetX, offsetY, svgRect.width, svgRect.height);
-                        URL.revokeObjectURL(url);
-                        resolve();
-                    };
-                    img.onerror = () => {
-                        URL.revokeObjectURL(url);
-                        reject(new Error('Failed to load SVG overlay'));
-                    };
-                    img.src = url;
-                });
-            } catch (err) {
-                console.warn('Failed to draw SVG overlay:', err);
-            }
+            if (svg.closest(BASEMAP_PANE)) continue;
+            await drawMapSvg(ctx, svg, mapRect);
         }
         
         // 3. Draw marker icons if any
@@ -383,6 +402,14 @@ export async function getRenderedContent(previewPanel, options = {}) {
     
     // Clone the preview panel to avoid modifying the actual DOM
     const clone = previewPanel.cloneNode(true);
+
+    // Inline math (math option) is copied as its TeX between dollars,
+    // which pastes as readable text where an inline SVG would not survive
+    clone.querySelectorAll('span[data-qd^="$"]').forEach(span => {
+        const marker = span.getAttribute('data-qd');
+        const tex = span.getAttribute('data-qd-source');
+        if (tex !== null) span.replaceWith(document.createTextNode(`${marker}${tex}${marker}`));
+    });
     
     // Process different fence types for rich copy
     try {

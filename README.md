@@ -475,13 +475,14 @@ const html = quikdown(markdown, {
 });
 ```
 
-Optional features include heading IDs, reference-style links, and footnotes.
+Optional features include heading IDs, reference-style links, footnotes and dollar math (`$…$`, `$$…$$`, marked up for MathJax or KaTeX).
 
 ```javascript
 const html = quikdown(markdown, {
   heading_ids: true,
   reference_links: true,
-  footnotes: true
+  footnotes: true,
+  math: true
 });
 ```
 
