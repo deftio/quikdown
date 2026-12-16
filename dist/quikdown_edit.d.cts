@@ -141,11 +141,15 @@ interface EditorOptions {
     /** Enable footnotes. Default: false. */
     footnotes?: boolean;
     /**
-     * Render dollar math: `$…$` inline and `$$…$$` display, as the quikdown()
-     * `math` option. Typeset with MathJax; the markdown keeps the dollars.
-     * Default: false.
+     * Inline dollar math (`$…$`), as the quikdown() option. Typeset with
+     * MathJax; the markdown keeps the dollars. Default: false.
      */
-    math?: boolean;
+    inline_math?: boolean;
+    /**
+     * Display math blocks (`$$` lines), as the quikdown() option. Typeset with
+     * MathJax, keeping the TeX's line breaks. Default: false.
+     */
+    display_math?: boolean;
     /**
      * Keyboard shortcuts for the editor that has focus: Cmd/Ctrl+1/2/3
      * (mode), Cmd/Ctrl+Z / Shift+Z / Y (history), Cmd/Ctrl+B / I (bold,
@@ -269,12 +273,20 @@ declare class QuikdownEditor {
     /** Whether reference-style links are on. */
     getReferenceLinks(): boolean;
     /**
-     * Turn dollar math on or off and render the preview again. Not an edit:
-     * the undo history is not touched and onChange is not called.
+     * Turn inline math on or off and render the preview again. Not an edit:
+     * the undo history is not touched and onChange is not called. An edit
+     * still waiting on the debounce is applied first, under the old setting.
      */
-    setMath(enabled: boolean): void;
-    /** Whether dollar math is on. */
-    getMath(): boolean;
+    setInlineMath(enabled: boolean): void;
+    /** Whether inline math is on. */
+    getInlineMath(): boolean;
+    /**
+     * Turn display math on or off and render the preview again. Not an edit,
+     * as setInlineMath().
+     */
+    setDisplayMath(enabled: boolean): void;
+    /** Whether display math is on. */
+    getDisplayMath(): boolean;
     /** Set the debounce delay. */
     setDebounceDelay(delay: number): void;
     /** Get the debounce delay. */

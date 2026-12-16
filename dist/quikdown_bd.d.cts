@@ -16,10 +16,15 @@ interface ToMarkdownOptions {
      */
     allow_unsafe_html?: QuikdownOptions['allow_unsafe_html'];
     /**
-     * The math option used to render. When set, text that would read back as
-     * math (`$x$`) has its dollars escaped (`\$x\$`) so it stays text. Default: false.
+     * The inline_math option used to render. When set, a text dollar that
+     * would read back as a math delimiter is escaped (`\$`). Default: false.
      */
-    math?: boolean;
+    inline_math?: boolean;
+    /**
+     * The display_math option used to render. When set, a text `$$` at the
+     * start of a line is escaped so it does not open a block. Default: false.
+     */
+    display_math?: boolean;
 }
 
 /**

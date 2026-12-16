@@ -218,8 +218,8 @@
      *   │      Cannot cross newlines (scoped to single line).     │
      *   │  1d. Remaining backslash escapes (\* \_ etc.) → §BE§   │
      *   │      Only ASCII punctuation is escapable; \a stays.     │
-     *   │  With the math option: $$ blocks become §CB§ (lang     │
-     *   │  math), \$ a §BE§, and $…$ spans §MA§ placeholders.    │
+     *   │  display_math: $$ blocks become §CB§ (lang math).       │
+     *   │  inline_math: \$ becomes a §BE§, $…$ spans §MA§.       │
      *   ├─────────────────────────────────────────────────────────┤
      *   │  Phase 2 — HTML Escaping                                │
      *   │  Escape &, <, >, ", ' in the remaining text to prevent │
@@ -279,7 +279,7 @@
     const PLACEHOLDER_BE = '§BE';  // backslash escapes
     const PLACEHOLDER_NL = '§NL§'; // newlines inside indented code (restored in Phase 4)
     const PLACEHOLDER_HB = '§HB';  // raw HTML blocks (allow_unsafe_html modes)
-    const PLACEHOLDER_MA = '§MA';  // inline math spans (math option)
+    const PLACEHOLDER_MA = '§MA';  // inline math spans (inline_math option)
 
     /** Attributes whose values need URL sanitization */
     const URL_ATTRIBUTES = { href:1, src:1, action:1, formaction:1, "xlink:href":1 };
@@ -833,7 +833,7 @@
         }
 
         // ── Unpack options ──
-        const { fence_plugin, inline_styles = false, bidirectional = false, lazy_linefeeds = false, allow_unsafe_html = false, heading_ids = false, reference_links = false, footnotes = false, decode_entities = true, math = false } = options;
+        const { fence_plugin, inline_styles = false, bidirectional = false, lazy_linefeeds = false, allow_unsafe_html = false, heading_ids = false, reference_links = false, footnotes = false, decode_entities = true, inline_math = false, display_math = false } = options;
         const styles = QUIKDOWN_STYLES;
         const getAttr = createGetAttr(inline_styles, styles);
         const headingSlugCounts = new Map();
@@ -962,16 +962,23 @@
         // arguments), Group 3 = code body.
         html = html.replace(/^(```|~~~)([^\n]*)\n([\s\S]*?)^\1$/gm, (match, fence, lang, code) => pushCodeBlock(fence, lang, code));
 
-        // ── Display math blocks (math option) ──
+        // ── Display math blocks (display_math option) ──
         // $$ on its own line, the TeX, then $$ on its own line; or $$TeX$$
-        // alone on one line. Rendered as a fenced block with lang "math", so
+        // alone on one line. Inside a blockquote every line carries the same
+        // > prefix, which is kept on the placeholder line so the block stays
+        // in the quote. Rendered as a fenced block with lang "math", so
         // fence_plugin handles both forms; the fence "$$" is kept for the
         // round-trip. Fences were extracted above, so $$ inside one stays.
-        if (math) {
-            html = html.replace(/^\$\$[ \t]*\n([\s\S]*?)^\$\$[ \t]*$|^\$\$([^\n$]+)\$\$[ \t]*$/gm, (match, block, line) => {
-                const tex = block !== undefined ? block : line;
-                return tex.trim() ? pushCodeBlock('$$', 'math', tex.trim()) : match;
-            });
+        if (display_math) {
+            // eslint-disable-next-line security/detect-unsafe-regex -- each opener stops at the first $$ line with its prefix; a later $$ line closes an unclosed one
+            html = html.replace(/^((?:>[ \t]?)*)\$\$[ \t]*\n((?:\1.*\n)*?)\1\$\$[ \t]*$|^((?:>[ \t]?)*)\$\$([^\n$]+)\$\$[ \t]*$/gm,
+                (match, prefix, body, linePrefix, line) => {
+                    const tex = body !== undefined
+                        ? body.split('\n').map(l => l.slice(prefix.length)).join('\n').trim()
+                        : line.trim();
+                    if (!tex) return match;
+                    return (body !== undefined ? prefix : linePrefix) + pushCodeBlock('$$', 'math', tex);
+                });
         }
 
         // ── Escaped backticks ──
@@ -993,28 +1000,39 @@
             return placeholder;
         });
 
-        // ── Inline math (math option) ──
+        // ── Inline math (inline_math option) ──
         // \$ is a literal dollar. $TeX$ is math when the opening $ is not
         // followed by whitespace and the closing $ is not preceded by
         // whitespace or followed by a digit, so "costs $5 and $10" stays
-        // text. $$TeX$$ inside a line is inline math too. Math does not cross
-        // a newline, and a span that would take in a code span is not math.
-        const mathSpans = [];     // Array of {tex, marker}
-        if (math) {
+        // text. A run of two or more dollars never opens or closes inline
+        // math, so $$…$$ inside a sentence stays text. Math does not cross a
+        // newline, does not take in a code span, and is not looked for in
+        // link destinations, URLs or (with HTML allowed) HTML tags.
+        const mathSpans = [];     // Array of {tex, src}
+        if (inline_math) {
             html = html.replace(/\\\$/g, () => {
                 const placeholder = `${PLACEHOLDER_BE}${backslashEscapes.length}§`;
                 backslashEscapes.push('$');
                 return placeholder;
             });
+            // Ranges where a $ is part of a URL or a tag, not of prose
+            const noMath = [];
+            // Bare URLs as the autolink rule below finds them: after a space or at a line start
+            const rangePatterns = [/\]\([^)\n]*\)/g, /(?:^|(?<=\s))https?:\/\/[^\s<]+/gm];
+            if (allow_unsafe_html) rangePatterns.push(/<\/?[A-Za-z][^>\n]*>/g);
+            for (const re of rangePatterns) {
+                let m;
+                while ((m = re.exec(html)) !== null) noMath.push([m.index, m.index + m[0].length]);
+            }
             // eslint-disable-next-line security/detect-unsafe-regex -- linear: content cannot contain $, so each start scans to the next $ or newline once
-            html = html.replace(/\$\$([^\n$]+?)\$\$|\$([^\s$](?:[^\n$]*[^\s$])?)\$(?!\d)/g, (match, dbl, single) => {
-                const tex = dbl !== undefined ? dbl : single;
-                if (tex.includes(PLACEHOLDER_IC) || !tex.trim()) return match;
+            html = html.replace(/(?<!\$)\$([^\s$](?:[^\n$]*[^\s$])?)\$(?![\d$])/g, (match, tex, offset) => {
+                const end = offset + match.length;
+                if (tex.includes(PLACEHOLDER_IC) || noMath.some(([a, b]) => offset < b && end > a)) return match;
                 const placeholder = `${PLACEHOLDER_MA}${mathSpans.length}§`;
-                // An escaped \$ or \` inside the TeX is TeX's own escape: keep it
                 mathSpans.push({
+                    // An escaped \$ or \` inside the TeX is TeX's own escape: keep it
                     tex: tex.replace(/§BE(\d+)§/g, (_, i) => '\\' + backslashEscapes[i]),
-                    marker: dbl !== undefined ? '$$' : '$'
+                    src: match
                 });
                 return placeholder;
             });
@@ -1490,7 +1508,10 @@
 
             if (block.custom && fence_plugin && fence_plugin.render) {
                 // Delegate to the user-provided fence plugin.
-                replacement = fence_plugin.render(block.code, block.lang);
+                // A $$ display math block also tells the plugin its source form
+                replacement = block.fence === '$$'
+                    ? fence_plugin.render(block.code, block.lang, { fence: '$$' })
+                    : fence_plugin.render(block.code, block.lang);
 
                 if (replacement === undefined) {
                     // Plugin declined — fall back to default rendering.
@@ -1531,11 +1552,18 @@
 
         // Restore inline math as \(TeX\), the default inline delimiters of
         // MathJax and KaTeX auto-render
-        mathSpans.forEach(({ tex, marker }, i) => {
-            /* istanbul ignore next - bd-only branch */
-            const source = bidirectional ? ` data-qd-source="${escapeHtml(tex)}"` : '';
-            html = html.replace(`${PLACEHOLDER_MA}${i}§`, () => `<span${getAttr('math')}${dataQd(marker)}${source}>\\(${escapeHtml(tex)}\\)</span>`);
-        });
+        if (mathSpans.length) {
+            // Inside an indented code block the dollars are code: show the source
+            const asSource = (block) => block.replace(/§MA(\d+)§/g, (_, i) => escapeHtml(mathSpans[i].src));
+            html = html.replace(/<pre[^>]*>[\s\S]*?<\/pre>/g, asSource);
+            // In an attribute (image alt text) a span cannot go: keep the source
+            html = html.replace(/<[^>]*§MA\d+§[^>]*>/g, asSource);
+            mathSpans.forEach(({ tex }, i) => {
+                /* istanbul ignore next - bd-only branch */
+                const source = bidirectional ? ` data-qd-source="${escapeHtml(tex)}"` : '';
+                html = html.replace(`${PLACEHOLDER_MA}${i}§`, () => `<span${getAttr('math')}${dataQd('$')}${source}>\\(${escapeHtml(tex)}\\)</span>`);
+            });
+        }
 
         // Restore backslash escapes
         backslashEscapes.forEach((char, i) => {
@@ -2063,8 +2091,8 @@
     }
 
     /**
-     * A fenced block in markdown. "$$" is a display math block (math option):
-     * it has no language after the opening marker.
+     * A fenced block in markdown. "$$" is a display math block (display_math
+     * option): it has no language after the opening marker.
      */
     function fencedBlock(fence, lang, content) {
         if (fence === '$$') return `$$\n${content}\n$$\n\n`;
@@ -2072,19 +2100,55 @@
     }
 
     /**
-     * With the math option, text that would read back as math ($x$) has its
-     * dollars escaped, so it stays text. The pattern is the parser's.
+     * Inline math as the parser reads it (inline_math option). With that
+     * option, a dollar from text is written as a placeholder character while
+     * the document is walked; once the whole line is known, a dollar that
+     * would read back as a math delimiter is escaped (\$), so text stays
+     * text. Dollars from math spans are real and stay as they are.
      */
     // eslint-disable-next-line security/detect-unsafe-regex -- linear: content cannot contain $, so each start scans to the next $ or newline once
-    const MATH_TEXT = /\$\$([^\n$]+?)\$\$|\$([^\s$](?:[^\n$]*[^\s$])?)\$(?!\d)/g;
+    const INLINE_MATH$1 = /(?<!\$)\$([^\s$](?:[^\n$]*[^\s$])?)\$(?![\d$])/g;
+    const TEXT_DOLLAR = '\uE000';
+
+    function escapeTextDollars(line, displayMath) {
+        if (!line.includes(TEXT_DOLLAR)) return line;
+        // Read the line as the parser would, with code spans blanked out
+        const probe = line.replace(new RegExp(TEXT_DOLLAR, 'g'), '$')
+            .replace(/`[^`\n]+`/g, m => ' '.repeat(m.length));
+        const delimiters = new Set();
+        let m;
+        INLINE_MATH$1.lastIndex = 0;
+        while ((m = INLINE_MATH$1.exec(probe)) !== null) {
+            delimiters.add(m.index);
+            delimiters.add(m.index + m[0].length - 1);
+        }
+        // With display math, $$ at the start of a line could open a block
+        const lead = displayMath ? line.match(new RegExp(`^(?:>[ \\t]?)*${TEXT_DOLLAR}{2}`)) : null;
+        const leadEnd = lead ? lead[0].length : 0;
+        let out = '';
+        for (let i = 0; i < line.length; i++) {
+            if (line[i] !== TEXT_DOLLAR) {
+                out += line[i];
+                continue;
+            }
+            // A text dollar next to a math span's $ would turn that span into
+            // a $$ run, which is not math: escape it. A run of text dollars
+            // alone cannot open inline math and is left as it is.
+            const nextToMath = line[i - 1] === '$' || line[i + 1] === '$';
+            out += delimiters.has(i) || nextToMath || i < leadEnd ? '\\$' : '$';
+        }
+        return out;
+    }
 
     quikdown_bd.toMarkdown = function(htmlOrElement, options = {}) {
         // Pass the allow_unsafe_html used to render, so text that looks like a
         // tag is written back as \< and stays text (see escapeMarkdownText)
         const mdText = (text) => {
             const out = escapeMarkdownText(text, !!options.allow_unsafe_html);
-            return options.math ? out.replace(MATH_TEXT, m => m.replace(/\$/g, '\\$')) : out;
+            return options.inline_math ? out.replace(/\$/g, TEXT_DOLLAR) : out;
         };
+        // Text with text dollars as plain dollars, for comparisons with attributes
+        const plainDollars = (text) => text.replace(new RegExp(TEXT_DOLLAR, 'g'), '$');
 
         // Accept either HTML string or DOM element
         let container;
@@ -2104,10 +2168,9 @@
 
         // The markdown of an inline math span, or null for any other node
         function mathSource(node) {
-            const marker = node.getAttribute('data-qd');
-            if (node.tagName !== 'SPAN' || (marker !== '$' && marker !== '$$')) return null;
+            if (node.tagName !== 'SPAN' || node.getAttribute('data-qd') !== '$') return null;
             const tex = node.getAttribute('data-qd-source');
-            return marker + (tex !== null ? tex : node.textContent.replace(/^\\\(|\\\)$/g, '')) + marker;
+            return '$' + (tex !== null ? tex : node.textContent.replace(/^\\\(|\\\)$/g, '')) + '$';
         }
 
         // Plain text of an element (table cells, footnotes), keeping inline math
@@ -2233,7 +2296,7 @@
                     const refId = node.getAttribute('data-qd-ref');
                     if (refId !== null) {
                         const linkText = childContent.trim() || node.getAttribute('data-qd-text') || '';
-                        const defId = refId === '' ? linkText : refId;
+                        const defId = refId === '' ? plainDollars(linkText) : refId;
                         if (!refDefs.has(defId.toLowerCase())) {
                             refDefs.set(defId.toLowerCase(), {
                                 id: defId,
@@ -2245,7 +2308,7 @@
                             // Collapsed reference: [text][]
                             return `[${linkText}][]`;
                         }
-                        if (refId.toLowerCase() === linkText.toLowerCase()) {
+                        if (refId.toLowerCase() === plainDollars(linkText).toLowerCase()) {
                             // Shortcut reference: [id]
                             return `[${refId}]`;
                         }
@@ -2254,7 +2317,7 @@
                     }
                     const linkText = childContent.trim() || node.getAttribute('data-qd-text') || '';
                     // Check for autolinks
-                    if (linkText === href && !dataQd) {
+                    if (plainDollars(linkText) === href && !dataQd) {
                         return `<${href}>`;
                     }
                     return `[${linkText}](${href})`;
@@ -2538,6 +2601,7 @@
         // Clean up
         markdown = markdown.replace(/\n{3,}/g, '\n\n'); // Remove excessive newlines
         markdown = markdown.trim();
+        if (options.inline_math) markdown = markdown.split('\n').map(line => escapeTextDollars(line, !!options.display_math)).join('\n');
 
         // Write the reference-link definitions back, after the content
         if (refDefs.size > 0) {
@@ -4926,7 +4990,8 @@
         allowExternalFetch: true, // Allow fence renderers to fetch external resources (CDN, tiles, etc.)
         reference_links: false,   // Enable reference-style links [text][id]
         footnotes: false,         // Enable footnotes [^id]
-        math: false,              // Enable $…$ inline and $$…$$ display math
+        inline_math: false,       // Enable $…$ inline math
+        display_math: false,      // Enable $$…$$ display math blocks
         lineNumbers: false,       // Show line numbers beside the source pane
         shortcuts: true,          // Keyboard shortcuts (mode, undo/redo, bold, italic, list indent)
         mount: 'replace',         // 'replace' — take over the container; 'append' — add the editor as a child
@@ -4944,14 +5009,16 @@
     // and no later render would retry.
     let pendingMathJaxConfig = null;
 
-    /** Inline math spans in quikdown_bd output (math option): data-qd is the $ or $$ marker. */
-    const INLINE_MATH = 'span[data-qd^="$"]';
+    /** Inline math spans in quikdown_bd output (inline_math option): data-qd is "$". */
+    const INLINE_MATH = 'span[data-qd="$"]';
     const MATHJAX_RETRY_MS = 5000;
 
     function configureMathJax() {
         if (!window.MathJax) {
             pendingMathJaxConfig = window.MathJax = {
-                loader: { load: ['input/tex', 'output/svg'] },
+                // ui/safe filters what TeX can produce: only http(s) and mailto
+                // links from \href, and only safe classes, ids and styles
+                loader: { load: ['input/tex', 'output/svg', 'ui/safe'] },
                 tex: {
                     packages: { '[+]': ['ams'] },
                     inlineMath: [['$', '$'], ['\\(', '\\)']],
@@ -6105,7 +6172,8 @@
                 allow_unsafe_html: allowHtml,
                 reference_links: this.options.reference_links,
                 footnotes: this.options.footnotes,
-                math: this.options.math
+                inline_math: this.options.inline_math,
+                display_math: this.options.display_math
             });
         }
 
@@ -6125,9 +6193,8 @@
                 inlineMath.forEach(el => {
                     el.contentEditable = 'false';
                 });
-                // Load MathJax for inline math as renderMath does for math
-                // fences; with allowExternalFetch off only a bundled copy is used
-                if (inlineMath.length && this.options.allowExternalFetch && (!window.MathJax || !window.MathJax.typesetPromise)) {
+                // Load MathJax for inline math as renderMath does for math fences
+                if (inlineMath.length && (!window.MathJax || !window.MathJax.typesetPromise)) {
                     this.ensureMathJaxLoaded();
                 }
 
@@ -6223,7 +6290,8 @@
             const newMarkdown = quikdown_bd.toMarkdown(clonedPanel, {
                 fence_plugin: this.createFencePlugin(),
                 allow_unsafe_html: this._parserHtmlOption(),
-                math: this.options.math
+                inline_math: this.options.inline_math,
+                display_math: this.options.display_math
             });
 
             // Push previous state to undo stack (now that we know the new markdown)
@@ -6349,7 +6417,7 @@
             // the preview: in bidirectional mode quikdown core puts it in
             // data-qd-lang on the first tag of whatever HTML is returned here, so
             // editing in the preview pane writes the fence line back unchanged.
-            const render = (code, info) => {
+            const render = (code, info, meta) => {
                 info = info || '';
                 const lang = this._fenceLang(info);
 
@@ -6384,7 +6452,7 @@
                         case 'math':
                         case 'tex':
                         case 'latex':
-                            return this.renderMath(code, lang);
+                            return this.renderMath(code, lang, meta);
                             
                         case 'csv':
                         case 'psv':
@@ -6576,7 +6644,7 @@
         /**
          * Render math with MathJax (SVG output for better copy support)
          */
-        renderMath(code, _lang) {
+        renderMath(code, _lang, meta) {
             const id = `math-${Math.random().toString(36).substring(2, 15)}`;
             
             // Create container exactly like squibview
@@ -6586,9 +6654,14 @@
             container.contentEditable = 'false';
             container.setAttribute('data-source-type', 'math');
             
-            // Format content for MathJax (display mode with $$) - exactly like squibview
-            const singleLineContent = code.replace(/\r?\n/g, ' ').replace(/\s+/g, ' ').trim();
-            container.textContent = `$$${singleLineContent}$$`;
+            // Format content for MathJax (display mode with $$). A math fence is
+            // collapsed to one line, as it always was. A $$ block keeps its line
+            // breaks, since a TeX % comment ends at the line break; blank lines
+            // are dropped, as TeX does not allow them in math.
+            const content = meta && meta.fence === '$$'
+                ? code.split(/\r?\n/).filter(line => line.trim()).join('\n')
+                : code.replace(/\r?\n/g, ' ').replace(/\s+/g, ' ').trim();
+            container.textContent = `$$${content}$$`;
             
             // Add centering style
             container.style.textAlign = 'center';
@@ -6650,6 +6723,9 @@
          * Ensures MathJax is loaded (but doesn't process elements)
          */
         ensureMathJaxLoaded() {
+            // With allowExternalFetch off only a MathJax already on the page
+            // (the standalone bundle's, or the host's) is used
+            if (!this.options.allowExternalFetch) return;
             if (typeof window.MathJax === 'undefined' && !window.mathJaxLoading) {
                 // After a failed load, wait before trying again so an offline
                 // page does not request the script on every render.
@@ -6830,7 +6906,7 @@
                     // country outlines show through.
                     let tileLayer = null;
                     const isDark = this.container.classList.contains('qde-dark');
-                    if (window._qde_worldGeoJSON) {
+                    const addBasemap = () => {
                         // Under tiles, the basemap needs its own pane below the
                         // tile pane (z-index 200); vector layers otherwise draw in
                         // the overlay pane, above the tiles.
@@ -6889,6 +6965,17 @@
                         };
                         map.on('zoomend', syncBasemapForZoom);
                         syncBasemapForZoom();
+                    };
+                    if (window._qde_worldGeoJSON) {
+                        addBasemap();
+                    } else if (!offlineVector && typeof window._qde_ensureBasemap === 'function') {
+                        // Online the map does not wait for the basemap: tiles
+                        // and data show now, the basemap joins when it arrives,
+                        // without moving the view. If it fails, the map works
+                        // as it is.
+                        window._qde_ensureBasemap(this.options.assetBase).then(() => {
+                            if (mapDiv.isConnected && container._map === map && window._qde_worldGeoJSON) addBasemap();
+                        }).catch(() => {});
                     }
                     if (this.options.allowExternalFetch) {
                         // Standard OSM tiles. With allowExternalFetch off no tile
@@ -6945,16 +7032,13 @@
             
             // Check if Leaflet is already loaded
             const runRender = () => {
-                const needBasemap = !window._qde_worldGeoJSON
+                // Offline the basemap is the background: wait for it. Online the
+                // map starts with tiles and adds the basemap later (renderMap).
+                const needBasemap = !this.options.allowExternalFetch
+                    && !window._qde_worldGeoJSON
                     && typeof window._qde_ensureBasemap === 'function';
                 if (needBasemap) {
                     window._qde_ensureBasemap(this.options.assetBase).then(() => renderMap()).catch(err => {
-                        // With tiles allowed the map is still useful without the
-                        // basemap; offline there is nothing else to draw on.
-                        if (this.options.allowExternalFetch) {
-                            renderMap();
-                            return;
-                        }
                         const el = document.getElementById(mapId + '-container');
                         if (el) {
                             el.innerHTML = `<pre class="qde-error">Basemap load failed: ${this.escapeHtml(err.message)}</pre>`;
@@ -7538,8 +7622,6 @@
          */
         _rerender() {
             if (this._destroyed) return;
-            // Apply any edit still waiting on the debounce timer first
-            this.flush();
             this._html = this._markdown.trim() ? this._renderMarkdown(this._markdown) : '';
             if (this.currentMode !== 'source') {
                 this._renderPreview();
@@ -7550,16 +7632,28 @@
         }
 
         /**
+         * Change a rendering option and render again. Not an edit: the undo
+         * history is not touched and onChange is not called. An edit still
+         * waiting on the debounce timer is applied first, under the settings
+         * it was made with.
+         * @private
+         */
+        _setRenderOption(name, enabled) {
+            enabled = !!enabled;
+            if (this._destroyed || !!this.options[name] === enabled) return;
+            this.flush();
+            this.options[name] = enabled;
+            this._rerender();
+        }
+
+        /**
          * Turn footnotes ([^id] references and [^id]: definitions) on or off
          * and render the preview again. Not an edit: the undo history and
          * onChange are not affected.
          * @param {boolean} enabled
          */
         setFootnotes(enabled) {
-            enabled = !!enabled;
-            if (!!this.options.footnotes === enabled) return;
-            this.options.footnotes = enabled;
-            this._rerender();
+            this._setRenderOption('footnotes', enabled);
         }
 
         /**
@@ -7572,15 +7666,11 @@
 
         /**
          * Turn reference-style links ([text][id] with [id]: url definitions)
-         * on or off and render the preview again. Not an edit: the undo
-         * history and onChange are not affected.
+         * on or off and render the preview again. Not an edit.
          * @param {boolean} enabled
          */
         setReferenceLinks(enabled) {
-            enabled = !!enabled;
-            if (!!this.options.reference_links === enabled) return;
-            this.options.reference_links = enabled;
-            this._rerender();
+            this._setRenderOption('reference_links', enabled);
         }
 
         /**
@@ -7592,24 +7682,37 @@
         }
 
         /**
-         * Turn dollar math ($…$ inline, $$…$$ display) on or off and render
-         * the preview again. Not an edit: the undo history and onChange are
-         * not affected.
+         * Turn inline math ($…$) on or off and render the preview again.
+         * Not an edit.
          * @param {boolean} enabled
          */
-        setMath(enabled) {
-            enabled = !!enabled;
-            if (!!this.options.math === enabled) return;
-            this.options.math = enabled;
-            this._rerender();
+        setInlineMath(enabled) {
+            this._setRenderOption('inline_math', enabled);
         }
 
         /**
-         * Whether dollar math is on.
+         * Whether inline math is on.
          * @returns {boolean}
          */
-        getMath() {
-            return !!this.options.math;
+        getInlineMath() {
+            return !!this.options.inline_math;
+        }
+
+        /**
+         * Turn display math ($$ blocks) on or off and render the preview
+         * again. Not an edit.
+         * @param {boolean} enabled
+         */
+        setDisplayMath(enabled) {
+            this._setRenderOption('display_math', enabled);
+        }
+
+        /**
+         * Whether display math is on.
+         * @returns {boolean}
+         */
+        getDisplayMath() {
+            return !!this.options.display_math;
         }
 
         /**
@@ -8096,7 +8199,7 @@
             };
             mark(clone, locate);
             this.preprocessSpecialElements(clone);
-            return quikdown_bd.toMarkdown(clone, { fence_plugin: this.createFencePlugin(), allow_unsafe_html: this._parserHtmlOption(), math: this.options.math });
+            return quikdown_bd.toMarkdown(clone, { fence_plugin: this.createFencePlugin(), allow_unsafe_html: this._parserHtmlOption(), inline_math: this.options.inline_math, display_math: this.options.display_math });
         }
 
         /**

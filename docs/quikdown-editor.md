@@ -114,7 +114,8 @@ const editor = new QuikdownEditor('#editor', {
 | `allowExternalFetch` | boolean | `true` | Let fence renderers fetch external resources (CDN scripts, map tiles). The standalone build defaults to `false` |
 | `reference_links` | boolean | `false` | Enable reference-style links (`[text][id]`) |
 | `footnotes` | boolean | `false` | Enable footnotes (`[^id]`) |
-| `math` | boolean | `false` | Dollar math: `$…$` inline and `$$…$$` display, typeset with MathJax. The markdown keeps the dollars. See the parser's [`math` option](api-reference.md#math-option) (v1.3.8+) |
+| `inline_math` | boolean | `false` | Inline dollar math, `$…$`, typeset with MathJax. The markdown keeps the dollars. See the parser's [`inline_math` and `display_math` options](api-reference.md#inline_math-and-display_math-options) (v1.3.8+) |
+| `display_math` | boolean | `false` | Display math blocks, `$$` lines, typeset with MathJax. The TeX keeps its line breaks, so a `%` comment ends at its line (v1.3.8+) |
 | `lineNumbers` | boolean | `false` | Show line numbers beside the source pane (see [`setLineNumbers()`](#setlinenumbersenabled--getlinenumbers)) |
 | `shortcuts` | boolean | `true` | Keyboard shortcuts for the editor that has focus (see [Keyboard Shortcuts](#keyboard-shortcuts)) |
 | `mount` | string | `'replace'` | `'replace'` takes over the container; `'append'` adds the editor as a child and leaves the container's other content alone |
@@ -280,9 +281,11 @@ viewMenu.footnotes.onclick = () => editor.setFootnotes(!editor.getFootnotes());
 
 The same for reference-style links (v1.3.8+).
 
-#### `setMath(enabled)` / `getMath()`
+#### `setInlineMath(enabled)` / `getInlineMath()`, `setDisplayMath(enabled)` / `getDisplayMath()`
 
-The same for dollar math (v1.3.8+).
+The same for inline and display math, each on its own (v1.3.8+).
+
+Each of these setters first applies an edit still waiting on the debounce timer, under the settings it was made with, and then changes the option.
 
 `setLazyLinefeeds()` and `setAllowUnsafeHTML()` predate these setters and still call `onChange` (with `source: 'api'`) when they render again.
 

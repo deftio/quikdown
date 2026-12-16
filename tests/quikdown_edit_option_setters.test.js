@@ -3,7 +3,8 @@
  *
  * Runtime setters for rendering options (issue #60: setFootnotes,
  * setReferenceLinks) and the editor side of dollar math (issue #61:
- * the math option, setMath, typesetting and the round-trip).
+ * the inline_math and display_math options and setters, typesetting,
+ * the fetch policy and the round-trip).
  *
  * An option change is not an edit: the markdown stays the same, so the
  * undo history is not touched and onChange is not called.
@@ -187,35 +188,72 @@ describe('existing setters are unchanged (1.3.x keeps their behaviour)', () => {
     });
 });
 
-const MATH_DOC = 'The area is $A = \\pi r^2$ and $$e^{i\\pi}$$ inline.\n\n$$\n\\sum_{n=1}^{\\infty} \\frac{1}{n^2}\n$$\n\nIt costs $5 and $10.';
+const MATH_DOC = 'The area is $A = \\pi r^2$ and $$e$$ stays text.\n\n$$\n\\sum_{n=1}^{\\infty} \\frac{1}{n^2}\n$$\n\nIt costs $5 and $10.';
+const BOTH = { inline_math: true, display_math: true };
+
+describe('settings change after pending edits are applied (#60)', () => {
+    test('a pending preview edit is read back under the old math setting', async () => {
+        const doc = 'Escaped \\$x\\$ and $y$.';
+        await make({ inline_math: true, allowExternalFetch: false, debounceDelay: 1000 }, doc);
+        // A preview edit waiting on the debounce timer
+        ed.previewPanel.querySelector('p').append(' More.');
+        ed._pending = 'preview';
+        ed.setInlineMath(false);
+        // Read back with inline_math still on: the text dollars stay escaped
+        expect(ed.getMarkdown()).toBe('Escaped \\$x\\$ and $y$. More.');
+        expect(ed.getInlineMath()).toBe(false);
+        expect(ed.previewPanel.querySelector('span.quikdown-math')).toBeNull();
+    });
+
+    test('flush runs before the option changes, for every setter', async () => {
+        await make({}, FOOTNOTE_DOC);
+        const seen = [];
+        jest.spyOn(ed, 'flush').mockImplementation(function () { seen.push({ ...this.options }); });
+        ed.setFootnotes(true);
+        ed.setReferenceLinks(true);
+        ed.setInlineMath(true);
+        ed.setDisplayMath(true);
+        expect(seen.map(o => [o.footnotes, o.reference_links, o.inline_math, o.display_math])).toEqual([
+            [false, false, false, false],
+            [true, false, false, false],
+            [true, true, false, false],
+            [true, true, true, false],
+        ]);
+    });
+});
 
 describe('dollar math in the editor (#61)', () => {
     test('off by default: dollars stay text', async () => {
         await make({}, MATH_DOC);
-        expect(ed.getMath()).toBe(false);
+        expect(ed.getInlineMath()).toBe(false);
+        expect(ed.getDisplayMath()).toBe(false);
         expect(ed.previewPanel.querySelector('span[data-qd="$"]')).toBeNull();
+        expect(ed.previewPanel.querySelector('.math-display')).toBeNull();
         expect(ed.previewPanel.textContent).toContain('$A = \\pi r^2$');
     });
 
-    test('math: true renders inline spans as non-editable units', async () => {
-        await make({ math: true, allowExternalFetch: false }, MATH_DOC);
-        expect(ed.getMath()).toBe(true);
+    test('inline_math renders spans as non-editable units; mid-sentence $$ stays text', async () => {
+        await make({ ...BOTH, allowExternalFetch: false }, MATH_DOC);
         const spans = ed.previewPanel.querySelectorAll('span.quikdown-math');
-        expect(spans).toHaveLength(2);
+        expect(spans).toHaveLength(1);
         expect(spans[0].getAttribute('data-qd')).toBe('$');
         expect(spans[0].getAttribute('data-qd-source')).toBe('A = \\pi r^2');
         expect(spans[0].textContent).toBe('\\(A = \\pi r^2\\)');
         expect(spans[0].contentEditable).toBe('false');
-        expect(spans[1].getAttribute('data-qd')).toBe('$$');
-        // The display block is a math fence (MathJax container with complex fences on)
-        const display = ed.previewPanel.querySelector('.math-display');
-        expect(display.getAttribute('data-qd-fence')).toBe('$$');
-        expect(display.textContent).toBe('$$\\sum_{n=1}^{\\infty} \\frac{1}{n^2}$$');
+        expect(ed.previewPanel.textContent).toContain('and $$e$$ stays text');
         expect(ed.previewPanel.textContent).toContain('It costs $5 and $10.');
     });
 
+    test('a $$ block keeps its line breaks for MathJax; a math fence is still one line', async () => {
+        await make({ display_math: true, allowExternalFetch: false }, '$$\na &= b % note\n\nc &= d\n$$\n\n```math\na\nb\n```');
+        const [block, fence] = ed.previewPanel.querySelectorAll('.math-display');
+        expect(block.getAttribute('data-qd-fence')).toBe('$$');
+        expect(block.textContent).toBe('$$a &= b % note\nc &= d$$');
+        expect(fence.textContent).toBe('$$a b$$');
+    });
+
     test('the markdown round-trips through the preview unchanged', async () => {
-        await make({ math: true, allowExternalFetch: false }, MATH_DOC);
+        await make({ ...BOTH, allowExternalFetch: false }, MATH_DOC);
         // Browsers put contenteditable="false" from renderMath into the
         // HTML; jsdom does not reflect the property, so set it as they do
         ed.previewPanel.querySelector('.math-display').setAttribute('contenteditable', 'false');
@@ -224,7 +262,7 @@ describe('dollar math in the editor (#61)', () => {
     });
 
     test('the round-trip keeps the dollars after MathJax replaced the span content', async () => {
-        await make({ math: true, allowExternalFetch: false }, 'Inline $x^2$ here.');
+        await make({ inline_math: true, allowExternalFetch: false }, 'Inline $x^2$ here.');
         const span = ed.previewPanel.querySelector('span.quikdown-math');
         span.innerHTML = '<mjx-container><svg></svg></mjx-container>';
         ed.updateFromHTML();
@@ -233,31 +271,41 @@ describe('dollar math in the editor (#61)', () => {
 
     test('math in table cells and with enableComplexFences off round-trips', async () => {
         const doc = '| a | b |\n| --- | --- |\n| $x_1$ | $|y|$ |\n\n$$\nE = mc^2\n$$';
-        await make({ math: true, enableComplexFences: false }, doc);
+        await make({ ...BOTH, enableComplexFences: false }, doc);
         expect(ed.previewPanel.querySelector('pre[data-qd-fence="$$"] code').textContent).toBe('E = mc^2');
         ed.updateFromHTML();
-        expect(ed.getMarkdown()).toBe('| a | b |\n| --- | --- |\n| $x_1$ | $|y|$ |\n\n$$\nE = mc^2\n$$');
+        expect(ed.getMarkdown()).toBe(doc);
     });
 
-    test('text that would read back as math is escaped on the round-trip', async () => {
-        await make({ math: true, allowExternalFetch: false }, 'Escaped \\$x\\$ dollars and $5.');
+    test('literal dollars survive repeated preview edits', async () => {
+        const doc = 'Escaped \\$x\\$, \\$**bold**\\$ and $5.';
+        await make({ inline_math: true, allowExternalFetch: false }, doc);
         expect(ed.previewPanel.querySelector('span.quikdown-math')).toBeNull();
-        expect(ed.previewPanel.textContent).toBe('Escaped $x$ dollars and $5.');
-        ed.updateFromHTML();
-        expect(ed.getMarkdown()).toBe('Escaped \\$x\\$ dollars and $5.');
+        expect(ed.previewPanel.textContent).toBe('Escaped $x$, $bold$ and $5.');
+        for (let i = 0; i < 3; i++) {
+            ed.updateFromHTML();
+            expect(ed.getMarkdown()).toBe(doc);
+            expect(ed.previewPanel.querySelector('span.quikdown-math')).toBeNull();
+        }
     });
 
-    test('setMath toggles rendering without an edit', async () => {
+    test('setInlineMath and setDisplayMath toggle rendering independently, without an edit', async () => {
         const onChange = jest.fn();
         await make({ onChange, allowExternalFetch: false }, MATH_DOC);
         onChange.mockClear();
-        ed.setMath(true);
-        expect(ed.getMath()).toBe(true);
-        expect(ed.previewPanel.querySelectorAll('span.quikdown-math')).toHaveLength(2);
-        ed.setMath(true);
-        ed.setMath(false);
-        expect(ed.getMath()).toBe(false);
+        ed.setInlineMath(true);
+        expect(ed.getInlineMath()).toBe(true);
+        expect(ed.previewPanel.querySelectorAll('span.quikdown-math')).toHaveLength(1);
+        expect(ed.previewPanel.querySelector('.math-display')).toBeNull();
+        ed.setDisplayMath(true);
+        expect(ed.getDisplayMath()).toBe(true);
+        expect(ed.previewPanel.querySelector('.math-display')).not.toBeNull();
+        ed.setInlineMath(true);
+        ed.setInlineMath(false);
         expect(ed.previewPanel.querySelector('span.quikdown-math')).toBeNull();
+        expect(ed.previewPanel.querySelector('.math-display')).not.toBeNull();
+        ed.setDisplayMath(false);
+        expect(ed.previewPanel.querySelector('.math-display')).toBeNull();
         expect(onChange).not.toHaveBeenCalled();
         expect(ed.getMarkdown()).toBe(MATH_DOC);
     });
@@ -265,29 +313,43 @@ describe('dollar math in the editor (#61)', () => {
     test('inline spans are typeset with MathJax along with display math', async () => {
         const typesetPromise = jest.fn(() => Promise.resolve());
         window.MathJax = { typesetPromise };
-        await make({ math: true }, MATH_DOC);
+        await make(BOTH, MATH_DOC);
         const typeset = typesetPromise.mock.calls.at(-1)[0];
-        expect(typeset.filter(el => el.matches('span.quikdown-math'))).toHaveLength(2);
+        expect(typeset.filter(el => el.matches('span.quikdown-math'))).toHaveLength(1);
         expect(typeset.filter(el => el.matches('.math-display'))).toHaveLength(1);
     });
 
-    test('inline math alone loads MathJax when external fetch is allowed', async () => {
+    test('inline math alone asks for MathJax', async () => {
         const load = jest.spyOn(QuikdownEditor.prototype, 'ensureMathJaxLoaded').mockImplementation(() => {});
-        await make({ math: true, enableComplexFences: false }, 'Just $x$ inline.');
+        await make({ inline_math: true, enableComplexFences: false }, 'Just $x$ inline.');
         expect(load).toHaveBeenCalled();
-    });
-
-    test('with allowExternalFetch off inline math does not fetch MathJax', async () => {
-        const load = jest.spyOn(QuikdownEditor.prototype, 'ensureMathJaxLoaded').mockImplementation(() => {});
-        await make({ math: true, enableComplexFences: false, allowExternalFetch: false }, 'Just $x$ inline.');
-        expect(load).not.toHaveBeenCalled();
     });
 
     test('a ready MathJax is not loaded again for inline math', async () => {
         window.MathJax = { typesetPromise: jest.fn(() => Promise.resolve()) };
         const load = jest.spyOn(QuikdownEditor.prototype, 'ensureMathJaxLoaded').mockImplementation(() => {});
-        await make({ math: true, enableComplexFences: false }, 'Just $x$ inline.');
+        await make({ inline_math: true, enableComplexFences: false }, 'Just $x$ inline.');
         expect(load).not.toHaveBeenCalled();
         expect(window.MathJax.typesetPromise).toHaveBeenCalled();
+    });
+});
+
+describe('MathJax fetch policy', () => {
+    const scripts = () => [...document.head.querySelectorAll('script')].filter(s => /mathjax/i.test(s.src));
+    // Earlier tests may have left a loader script behind
+    beforeEach(() => scripts().forEach(s => s.remove()));
+    afterEach(() => scripts().forEach(s => s.remove()));
+
+    test('with allowExternalFetch off, no CDN request for display or inline math', async () => {
+        await make({ ...BOTH, allowExternalFetch: false }, MATH_DOC);
+        ed.ensureMathJaxLoaded();
+        expect(scripts()).toHaveLength(0);
+        expect(window.MathJax).toBeUndefined();
+    });
+
+    test('with fetch allowed, MathJax is requested with the ui/safe extension', async () => {
+        await make({ display_math: true }, '$$\nx\n$$');
+        expect(scripts()).toHaveLength(1);
+        expect(window.MathJax.loader.load).toContain('ui/safe');
     });
 });

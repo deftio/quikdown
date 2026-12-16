@@ -779,6 +779,38 @@ describe('GeoJSON maps (rasterizeGeoJSONMap)', () => {
         expect(ctx.drawImage).toHaveBeenCalledWith(overlay, 50, 30, 400, 200);
     });
 
+    test('mixed tiles over the basemap: loaded and error tiles drawn, a failed one skipped (#59)', async () => {
+        const GIF = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+        const live = setPreview(
+            '<div class="geojson-container" data-original-source="SRC">' +
+            '<div class="leaflet-pane leaflet-qde-basemap-pane"><svg id="basemap"><path></path></svg></div>' +
+            '<img class="leaflet-tile" id="ok" src="https://tiles.example/ok.png">' +
+            `<img class="leaflet-tile" id="err" src="${GIF}">` +
+            '<img class="leaflet-tile" id="bad" src="https://tiles.example/bad.png">' +
+            '<svg id="overlay"><path></path></svg>' +
+            '</div>'
+        ).querySelector('.geojson-container');
+        live._map = {};
+        live.getBoundingClientRect = () => rect(0, 0, 512, 256);
+        live.querySelector('#basemap').getBoundingClientRect = () => rect(0, 0, 512, 256);
+        live.querySelector('#ok').getBoundingClientRect = () => rect(0, 0, 256, 256);
+        live.querySelector('#err').getBoundingClientRect = () => rect(256, 0, 256, 256);
+        live.querySelector('#bad').getBoundingClientRect = () => rect(256, 0, 256, 256);
+        live.querySelector('#overlay').getBoundingClientRect = () => rect(0, 0, 512, 256);
+        imageState.failIf = src => src.includes('bad.png');
+        await editor.copyRendered();
+        const fragment = await copiedFragment();
+
+        expect(fragment.querySelector('img[alt="GeoJSON Map"]').getAttribute('src')).toBe(PNG_FROM_CANVAS);
+        const drawn = ctx.drawImage.mock.calls.map(call => call[0].src);
+        // The basemap first, the two tiles that load, then the data
+        expect(drawn).toHaveLength(4);
+        expect(drawn.slice(1, 3)).toEqual(['https://tiles.example/ok.png', GIF]);
+        expect(ctx.drawImage.mock.calls[0]).toEqual([expect.anything(), 0, 0, 512, 256]);
+        expect(ctx.drawImage.mock.calls[2]).toEqual([expect.anything(), 256, 0, 256, 256]);
+        expect(warnSpy).toHaveBeenCalledWith('Failed to load tile:', 'https://tiles.example/bad.png');
+    });
+
     test('still produces an image when a tile, the overlay and a marker fail to load', async () => {
         liveMap();
         imageState.failIf = src => src.includes('2.png') || src === 'blob:mock' || src.includes('pin');

@@ -169,7 +169,7 @@ describe('loadPlugins', () => {
         ]));
         expect(window.MathJax.svg.fontCache).toBe('none');
         expect(window.MathJax.startup.typeset).toBe(false);
-        expect(window.MathJax.loader.load).toEqual(['input/tex', 'output/svg']);
+        expect(window.MathJax.loader.load).toEqual(['input/tex', 'output/svg', 'ui/safe']);
     });
 
     test('an array preloads named libraries and custom entries, and warns about unknown names', async () => {

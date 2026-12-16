@@ -30,11 +30,15 @@ export interface ASTDocument {
 
 export interface ASTOptions {
     /**
-     * Parse dollar math, as the quikdown() option: `$…$` becomes a
-     * `math_inline` node with the TeX in `value`, and a `$$` block a
+     * Inline dollar math, as the quikdown() option: `$…$` becomes a
+     * `math_inline` node with the TeX in `value`. Default: false.
+     */
+    inline_math?: boolean;
+    /**
+     * Display math blocks, as the quikdown() option: a `$$` block becomes a
      * `code_block` with lang `math` and fence `$$`. Default: false.
      */
-    math?: boolean;
+    display_math?: boolean;
     /** Options passed through to the parser. */
     [key: string]: unknown;
 }

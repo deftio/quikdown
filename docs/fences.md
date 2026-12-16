@@ -187,7 +187,8 @@ d &= e + f
 
 - Content is treated as **display math** (block, centered). Multi-line content is collapsed to one line before typesetting; use `\begin{align}…\end{align}` for aligned equations.
 - Backslashes must be written normally in markdown (e.g. `\frac`, not `\\frac` unless you need a literal backslash).
-- Inline `$…$` math and `$$` blocks are parsed when the `math` option is on (v1.3.8+, off by default). A `$$` block renders through this same `math` fence path; inline math is typeset by MathJax in the preview. See the parser's [`math` option](api-reference.md#math-option).
+- Inline `$…$` math and `$$` blocks are parsed when the `inline_math` and `display_math` options are on (v1.3.8+, off by default). A `$$` block renders through this same `math` fence path, keeping its line breaks; inline math is typeset by MathJax in the preview. See the parser's [`inline_math` and `display_math` options](api-reference.md#inline_math-and-display_math-options).
+- MathJax runs with its `ui/safe` extension: `\href` only makes `http`, `https` and `mailto` links, and TeX cannot set unsafe classes, ids or styles. With `allowExternalFetch: false` the regular editor never fetches MathJax; it uses one already on the page, and the standalone bundle has it built in.
 - First render may briefly show raw LaTeX until MathJax finishes (especially in standalone).
 
 ---
@@ -253,7 +254,7 @@ d &= e + f
 
 - Must be **valid JSON**. Use `"coordinates": [longitude, latitude]` (GeoJSON order).
 - **Regular editor:** basemap uses OpenStreetMap tiles (requires network).
-- **Standalone with `allowExternalFetch: true`:** the offline basemap is drawn under the OpenStreetMap tiles (v1.3.8+). Online the tiles cover it; when the tiles cannot load (offline, blocked) the country outlines show through.
+- **Standalone with `allowExternalFetch: true`:** the offline basemap is drawn under the OpenStreetMap tiles (v1.3.8+). The map shows the tiles and your data at once and adds the basemap when its files have loaded, without moving the view. Online the tiles cover it; when the tiles cannot load (offline, blocked) the country outlines show through.
 - **Standalone / offline:** loads `basemap_countries_110m.topojson` (country fills) and `basemap_admin1_lines.topojson` (global state/province borders) from the same directory as the standalone JS bundle. No tile downloads. Combined with the minified JS, the offline core stays ≤ 12.5 MB.
 - Single-point features zoom to level 8; multi-point collections use `fitBounds` with padding (max zoom 6).
 - Copy-rendered tries to capture the map canvas for paste into rich-text apps.

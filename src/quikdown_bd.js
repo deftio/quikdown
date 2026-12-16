@@ -41,8 +41,8 @@ function escapeMarkdownText(text, escapeTags) {
 }
 
 /**
- * A fenced block in markdown. "$$" is a display math block (math option):
- * it has no language after the opening marker.
+ * A fenced block in markdown. "$$" is a display math block (display_math
+ * option): it has no language after the opening marker.
  */
 function fencedBlock(fence, lang, content) {
     if (fence === '$$') return `$$\n${content}\n$$\n\n`;
@@ -50,19 +50,55 @@ function fencedBlock(fence, lang, content) {
 }
 
 /**
- * With the math option, text that would read back as math ($x$) has its
- * dollars escaped, so it stays text. The pattern is the parser's.
+ * Inline math as the parser reads it (inline_math option). With that
+ * option, a dollar from text is written as a placeholder character while
+ * the document is walked; once the whole line is known, a dollar that
+ * would read back as a math delimiter is escaped (\$), so text stays
+ * text. Dollars from math spans are real and stay as they are.
  */
 // eslint-disable-next-line security/detect-unsafe-regex -- linear: content cannot contain $, so each start scans to the next $ or newline once
-const MATH_TEXT = /\$\$([^\n$]+?)\$\$|\$([^\s$](?:[^\n$]*[^\s$])?)\$(?!\d)/g;
+const INLINE_MATH = /(?<!\$)\$([^\s$](?:[^\n$]*[^\s$])?)\$(?![\d$])/g;
+const TEXT_DOLLAR = '\uE000';
+
+function escapeTextDollars(line, displayMath) {
+    if (!line.includes(TEXT_DOLLAR)) return line;
+    // Read the line as the parser would, with code spans blanked out
+    const probe = line.replace(new RegExp(TEXT_DOLLAR, 'g'), '$')
+        .replace(/`[^`\n]+`/g, m => ' '.repeat(m.length));
+    const delimiters = new Set();
+    let m;
+    INLINE_MATH.lastIndex = 0;
+    while ((m = INLINE_MATH.exec(probe)) !== null) {
+        delimiters.add(m.index);
+        delimiters.add(m.index + m[0].length - 1);
+    }
+    // With display math, $$ at the start of a line could open a block
+    const lead = displayMath ? line.match(new RegExp(`^(?:>[ \\t]?)*${TEXT_DOLLAR}{2}`)) : null;
+    const leadEnd = lead ? lead[0].length : 0;
+    let out = '';
+    for (let i = 0; i < line.length; i++) {
+        if (line[i] !== TEXT_DOLLAR) {
+            out += line[i];
+            continue;
+        }
+        // A text dollar next to a math span's $ would turn that span into
+        // a $$ run, which is not math: escape it. A run of text dollars
+        // alone cannot open inline math and is left as it is.
+        const nextToMath = line[i - 1] === '$' || line[i + 1] === '$';
+        out += delimiters.has(i) || nextToMath || i < leadEnd ? '\\$' : '$';
+    }
+    return out;
+}
 
 quikdown_bd.toMarkdown = function(htmlOrElement, options = {}) {
     // Pass the allow_unsafe_html used to render, so text that looks like a
     // tag is written back as \< and stays text (see escapeMarkdownText)
     const mdText = (text) => {
         const out = escapeMarkdownText(text, !!options.allow_unsafe_html);
-        return options.math ? out.replace(MATH_TEXT, m => m.replace(/\$/g, '\\$')) : out;
+        return options.inline_math ? out.replace(/\$/g, TEXT_DOLLAR) : out;
     };
+    // Text with text dollars as plain dollars, for comparisons with attributes
+    const plainDollars = (text) => text.replace(new RegExp(TEXT_DOLLAR, 'g'), '$');
 
     // Accept either HTML string or DOM element
     let container;
@@ -82,10 +118,9 @@ quikdown_bd.toMarkdown = function(htmlOrElement, options = {}) {
 
     // The markdown of an inline math span, or null for any other node
     function mathSource(node) {
-        const marker = node.getAttribute('data-qd');
-        if (node.tagName !== 'SPAN' || (marker !== '$' && marker !== '$$')) return null;
+        if (node.tagName !== 'SPAN' || node.getAttribute('data-qd') !== '$') return null;
         const tex = node.getAttribute('data-qd-source');
-        return marker + (tex !== null ? tex : node.textContent.replace(/^\\\(|\\\)$/g, '')) + marker;
+        return '$' + (tex !== null ? tex : node.textContent.replace(/^\\\(|\\\)$/g, '')) + '$';
     }
 
     // Plain text of an element (table cells, footnotes), keeping inline math
@@ -211,7 +246,7 @@ quikdown_bd.toMarkdown = function(htmlOrElement, options = {}) {
                 const refId = node.getAttribute('data-qd-ref');
                 if (refId !== null) {
                     const linkText = childContent.trim() || node.getAttribute('data-qd-text') || '';
-                    const defId = refId === '' ? linkText : refId;
+                    const defId = refId === '' ? plainDollars(linkText) : refId;
                     if (!refDefs.has(defId.toLowerCase())) {
                         refDefs.set(defId.toLowerCase(), {
                             id: defId,
@@ -223,7 +258,7 @@ quikdown_bd.toMarkdown = function(htmlOrElement, options = {}) {
                         // Collapsed reference: [text][]
                         return `[${linkText}][]`;
                     }
-                    if (refId.toLowerCase() === linkText.toLowerCase()) {
+                    if (refId.toLowerCase() === plainDollars(linkText).toLowerCase()) {
                         // Shortcut reference: [id]
                         return `[${refId}]`;
                     }
@@ -232,7 +267,7 @@ quikdown_bd.toMarkdown = function(htmlOrElement, options = {}) {
                 }
                 const linkText = childContent.trim() || node.getAttribute('data-qd-text') || '';
                 // Check for autolinks
-                if (linkText === href && !dataQd) {
+                if (plainDollars(linkText) === href && !dataQd) {
                     return `<${href}>`;
                 }
                 return `[${linkText}](${href})`;
@@ -516,6 +551,7 @@ quikdown_bd.toMarkdown = function(htmlOrElement, options = {}) {
     // Clean up
     markdown = markdown.replace(/\n{3,}/g, '\n\n'); // Remove excessive newlines
     markdown = markdown.trim();
+    if (options.inline_math) markdown = markdown.split('\n').map(line => escapeTextDollars(line, !!options.display_math)).join('\n');
 
     // Write the reference-link definitions back, after the content
     if (refDefs.size > 0) {

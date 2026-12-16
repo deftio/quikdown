@@ -768,7 +768,7 @@ describe('renderGeoJSON', () => {
         expect(container._tileLayer).toBe(tiles);
     });
 
-    test('online (#59): loads the offline basemap before drawing when it is not loaded yet', async () => {
+    test('online (#59): the map starts at once; the basemap joins later without moving the view', async () => {
         const leaflet = makeLeaflet();
         window.L = leaflet.L;
         let finish;
@@ -777,15 +777,46 @@ describe('renderGeoJSON', () => {
         await editor.setMarkdown(fence('geojson', POINTS));
         await settle();
 
+        // Tiles and the user's data are on the map before the basemap arrives
         expect(window._qde_ensureBasemap).toHaveBeenCalledWith('https://example.test/dist/');
-        expect(leaflet.L.map).not.toHaveBeenCalled();
+        expect(leaflet.L.map).toHaveBeenCalledTimes(1);
+        expect(leaflet.L.tileLayer).toHaveBeenCalledTimes(1);
+        expect(leaflet.made.geo).toHaveLength(1);
+        expect(leaflet.map.createPane).not.toHaveBeenCalled();
+        const views = leaflet.map.fitBounds.mock.calls.length + leaflet.map.setView.mock.calls.length;
 
         window._qde_worldGeoJSON = { type: 'FeatureCollection', features: [] };
         finish();
         await flush();
+
+        // The basemap is added to the same map, under the tiles; no new map, same view
         expect(leaflet.L.map).toHaveBeenCalledTimes(1);
-        expect(leaflet.made.geo[0].data).toBe(window._qde_worldGeoJSON);
+        expect(leaflet.map.createPane).toHaveBeenCalledWith('qde-basemap');
+        const countries = leaflet.made.geo[1];
+        expect(countries.data).toBe(window._qde_worldGeoJSON);
+        expect(countries.options.pane).toBe('qde-basemap');
+        expect(leaflet.onMap.has(countries)).toBe(true);
+        expect(leaflet.map.fitBounds.mock.calls.length + leaflet.map.setView.mock.calls.length).toBe(views);
         expect(leaflet.L.tileLayer).toHaveBeenCalledTimes(1);
+    });
+
+    test('online (#59): a basemap that arrives after the map was replaced is not added', async () => {
+        const leaflet = makeLeaflet();
+        window.L = leaflet.L;
+        let finish;
+        window._qde_ensureBasemap = jest.fn(() => new Promise(resolve => { finish = resolve; }));
+        await makeEditor({ allowExternalFetch: true });
+        await editor.setMarkdown(fence('geojson', POINTS));
+        await settle();
+        expect(leaflet.L.map).toHaveBeenCalledTimes(1);
+
+        await editor.setMarkdown('No map now.');
+        await settle();
+        window._qde_worldGeoJSON = { type: 'FeatureCollection', features: [] };
+        finish();
+        await flush();
+        expect(leaflet.map.createPane).not.toHaveBeenCalled();
+        expect(leaflet.made.geo).toHaveLength(1);
     });
 
     test('online (#59): a basemap that fails to load still gives a map with tiles', async () => {

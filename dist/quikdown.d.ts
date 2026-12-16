@@ -4,7 +4,7 @@
 
 export interface FencePlugin {
     /** Render a fenced code block. Return undefined to fall back to default rendering. */
-    render: (code: string, lang: string) => string | undefined;
+    render: (code: string, lang: string, meta?: { fence: '$$' }) => string | undefined;
     /** Reverse a rendered fence element back to source (for bidirectional mode). */
     reverse?: (element: Element) => { content: string; lang: string; fence: string };
 }
@@ -42,14 +42,20 @@ export interface QuikdownOptions {
     /** Enable footnotes ([^id] markers and [^id]: definitions). Default: false. */
     footnotes?: boolean;
     /**
-     * Render dollar math. `$…$` (and `$$…$$` inside a line) becomes
-     * `<span class="quikdown-math">\(…\)</span>`; `$$` on its own line, the TeX,
-     * then `$$` becomes a fenced block with lang `math` (passed to `fence_plugin`).
+     * Inline dollar math: `$…$` becomes `<span class="quikdown-math">\(…\)</span>`.
      * The opening `$` is not followed by whitespace and the closing `$` is not
      * preceded by whitespace or followed by a digit, so "$5 and $10" stays text.
-     * `\$` is a literal dollar. Default: false.
+     * `$$…$$` inside a sentence stays text. `\$` is a literal dollar.
+     * Default: false.
      */
-    math?: boolean;
+    inline_math?: boolean;
+    /**
+     * Display math blocks: `$$` on its own line, the TeX, then `$$` on its own
+     * line (or `$$TeX$$` alone on a line) becomes a fenced block with lang
+     * `math`, passed to `fence_plugin` as `render(tex, 'math', { fence: '$$' })`.
+     * Default: false.
+     */
+    display_math?: boolean;
     /**
      * Character references in the markdown (`&amp;`, `&copy;`, `&#169;`) show as
      * the character, as in CommonMark. Set to `false` to show them literally

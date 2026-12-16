@@ -134,9 +134,9 @@
                 continue;
             }
 
-            // Display math block (math option): a code block with lang "math"
-            // and fence "$$", as in quikdown's HTML output
-            const mathBlock = options.math ? matchMathBlock(lines, i) : null;
+            // Display math block (display_math option): a code block with lang
+            // "math" and fence "$$", as in quikdown's HTML output
+            const mathBlock = options.display_math ? matchMathBlock(lines, i) : null;
             if (mathBlock) {
                 blocks.push({ type: 'code_block', lang: 'math', content: mathBlock.content, fence: '$$' });
                 i = mathBlock.nextIndex;
@@ -230,7 +230,7 @@
 
                 // Stop on block elements
                 if (/^(```|~~~)/.test(pLine)) break;
-                if (options.math && matchMathBlock(lines, i)) break;
+                if (options.display_math && matchMathBlock(lines, i)) break;
                 if (/^#{1,6}\s/.test(pLine)) break;
                 if (/^---+\s*$/.test(pLine) || /^\*\*\*+\s*$/.test(pLine) || /^___+\s*$/.test(pLine)) break;
                 if (/^>\s*/.test(pLine)) break;
@@ -280,22 +280,18 @@
     }
 
     /**
-     * Inline math at `pos` (math option), following quikdown's rules: the
-     * opening $ is not followed by whitespace, the closing $ is not preceded
-     * by whitespace or followed by a digit, \$ inside is part of the TeX, and
-     * the span stays on one line and takes in no code span. $$TeX$$ is inline
-     * math too; an empty `$$ $$` is text, and both markers are used up.
-     * @returns {{value: string|null, end: number}|null} value null: text up to end
+     * Inline math at `pos` (inline_math option), following quikdown's rules:
+     * the opening $ is not followed by whitespace, the closing $ is not
+     * preceded by whitespace or followed by a digit, \$ inside is part of the
+     * TeX, and the span stays on one line and takes in no code span. A run of
+     * two or more dollars never opens or closes math, so $$…$$ in a sentence
+     * is text.
+     * @returns {{value: string, end: number}|null}
      */
     function matchInlineMath(text, pos) {
-        if (text[pos + 1] === '$') {
-            const close = text.indexOf('$$', pos + 2);
-            if (close === -1) return null;
-            const value = text.slice(pos + 2, close);
-            if (/[\n$`]/.test(value)) return null;
-            return { value: value.trim() ? value : null, end: close + 2 };
-        }
-        if (!text[pos + 1] || /\s/.test(text[pos + 1])) return null;
+        const next = text[pos + 1];
+        if (!next || next === '$' || /\s/.test(next)) return null;
+        if (text[pos - 1] === '$' && text[pos - 2] !== '\\') return null;
         for (let k = pos + 1; k < text.length; k++) {
             const ch = text[k];
             if (ch === '\\' && text[k + 1] === '$') {
@@ -303,8 +299,10 @@
             } else if (ch === '\n' || ch === '`') {
                 return null;
             } else if (ch === '$') {
-                if (/\s/.test(text[k - 1]) || /\d/.test(text[k + 1] || '')) return null;
-                return { value: text.slice(pos + 1, k), end: k + 1 };
+                if (/\s/.test(text[k - 1]) || /[\d$]/.test(text[k + 1] || '')) return null;
+                const value = text.slice(pos + 1, k);
+                // As in quikdown, a $ in a URL or link destination is not math
+                return /(?:^|\s)https?:\/\/|\]\(/.test(value) ? null : { value, end: k + 1 };
             }
         }
         return null;
@@ -667,8 +665,8 @@
                 continue;
             }
 
-            // Inline math (math option): $TeX$ or $$TeX$$; \$ is a literal dollar
-            if (options.math) {
+            // Inline math (inline_math option): $TeX$; \$ is a literal dollar
+            if (options.inline_math) {
                 if (ch === '\\' && text[pos + 1] === '$') {
                     nodes.push({ type: 'text', value: '$' });
                     pos += 2;
@@ -676,9 +674,7 @@
                 }
                 const mathMatch = ch === '$' ? matchInlineMath(text, pos) : null;
                 if (mathMatch) {
-                    nodes.push(mathMatch.value === null
-                        ? { type: 'text', value: text.slice(pos, mathMatch.end) }
-                        : { type: 'math_inline', value: mathMatch.value });
+                    nodes.push({ type: 'math_inline', value: mathMatch.value });
                     pos = mathMatch.end;
                     continue;
                 }
@@ -738,7 +734,7 @@
 
             // Plain text: consume up to the next potential inline marker. A
             // newline is a marker so the hard-break check runs on every line.
-            const marker = matchAt(options.math ? INLINE_MARKER_MATH : INLINE_MARKER, text, pos);
+            const marker = matchAt(options.inline_math ? INLINE_MARKER_MATH : INLINE_MARKER, text, pos);
             if (!marker) {
                 nodes.push({ type: 'text', value: text.slice(pos) });
                 break;

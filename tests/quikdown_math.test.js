@@ -1,9 +1,9 @@
 /**
  * @jest-environment jsdom
  *
- * Dollar math (issue #61): the `math` option of quikdown, quikdown_bd
- * (including the HTML → markdown round-trip), quikdown_ast and the
- * modules built on it (JSON, YAML, AST → HTML).
+ * Dollar math (issue #61): the `inline_math` and `display_math` options
+ * of quikdown, quikdown_bd (including the HTML → markdown round-trip),
+ * quikdown_ast and the modules built on it (JSON, YAML, AST → HTML).
  */
 import quikdown from '../dist/quikdown.esm.js';
 import quikdown_bd from '../dist/quikdown_bd.esm.js';
@@ -12,235 +12,335 @@ import quikdown_json from '../dist/quikdown_json.esm.js';
 import quikdown_yaml from '../dist/quikdown_yaml.esm.js';
 import quikdown_ast_html from '../dist/quikdown_ast_html.esm.js';
 
-const M = { math: true };
+const I = { inline_math: true };
+const D = { display_math: true };
+const B = { inline_math: true, display_math: true };
 const span = (tex) => `<span class="quikdown-math">\\(${tex}\\)</span>`;
+const block = (tex) => `<pre class="quikdown-pre"><code class="language-math">${tex}</code></pre>`;
 
-describe('quikdown: math option off (default)', () => {
-    const docs = [
-        'The area is $A = \\pi r^2$.',
-        '$$\nx^2\n$$',
-        '$$x$$',
-        'Escaped \\$5 stays as it was.',
-        '$a_1 * b_2$ and *x*',
-    ];
+const SAMPLE = 'Inline $x^2$ and $$y$$ in prose.\n\n$$\n\\sum_{n=1}^{\\infty} \\frac{1}{n^2}\n$$\n\nCosts $5 and \\$6.';
 
-    test.each(docs)('output is unchanged by the new code: %j', (doc) => {
-        expect(quikdown(doc)).toBe(quikdown(doc, { math: false }));
+describe('the four flag combinations', () => {
+    test('both off: output is byte-identical to no options', () => {
+        expect(quikdown(SAMPLE, { inline_math: false, display_math: false })).toBe(quikdown(SAMPLE));
+        expect(quikdown(SAMPLE)).toBe('<p>Inline $x^2$ and $$y$$ in prose.</p><p>$$\n\\sum_{n=1}^{\\infty} \\frac{1}{n^2}\n$$</p><p>Costs $5 and \\$6.</p>');
     });
 
-    test('dollars are plain text', () => {
-        expect(quikdown('The area is $A = \\pi r^2$.')).toBe('<p>The area is $A = \\pi r^2$.</p>');
-        expect(quikdown('$$x$$')).toBe('<p>$$x$$</p>');
-        // \$ is not an escape without the option
-        expect(quikdown('a \\$ b')).toBe('<p>a \\$ b</p>');
+    test('inline only: $…$ is math, $$ blocks stay text', () => {
+        const html = quikdown(SAMPLE, I);
+        expect(html).toContain(span('x^2'));
+        expect(html).toContain('and $$y$$ in prose');
+        expect(html).toContain('<p>$$\n\\sum');
+        expect(html).toContain('Costs $5 and $6.');
+    });
+
+    test('display only: $$ blocks are math, single dollars stay text and \\$ is not an escape', () => {
+        const html = quikdown(SAMPLE, D);
+        expect(html).toContain('Inline $x^2$ and $$y$$ in prose.');
+        expect(html).toContain(block('\\sum_{n=1}^{\\infty} \\frac{1}{n^2}'));
+        expect(html).toContain('Costs $5 and \\$6.');
+    });
+
+    test('both on', () => {
+        expect(quikdown(SAMPLE, B)).toBe(
+            `<p>Inline ${span('x^2')} and $$y$$ in prose.</p>${block('\\sum_{n=1}^{\\infty} \\frac{1}{n^2}')}<p>Costs $5 and $6.</p>`
+        );
     });
 });
 
-describe('quikdown: inline math', () => {
+describe('inline math', () => {
     test('the issue example', () => {
         const md = "The area of a circle is $A = \\pi r^2$, and Euler's identity\n$e^{i\\pi} + 1 = 0$ links five constants.";
-        const html = quikdown(md, M);
+        const html = quikdown(md, I);
         expect(html).toContain(span('A = \\pi r^2'));
         expect(html).toContain(span('e^{i\\pi} + 1 = 0'));
     });
 
     test('contents are left alone: no emphasis inside math', () => {
-        expect(quikdown('$a_1 * b_2$ and $x_1 * y_2$', M))
-            .toBe(`<p>${span('a_1 * b_2')} and ${span('x_1 * y_2')}</p>`);
-        expect(quikdown('$a_b_c$ and $**x**$', M)).toBe(`<p>${span('a_b_c')} and ${span('**x**')}</p>`);
+        expect(quikdown('$a_1 * b_2$ and $x_1 * y_2$', I)).toBe(`<p>${span('a_1 * b_2')} and ${span('x_1 * y_2')}</p>`);
+        expect(quikdown('$a_b_c$ and $**x**$', I)).toBe(`<p>${span('a_b_c')} and ${span('**x**')}</p>`);
     });
 
     test('math next to emphasis', () => {
-        expect(quikdown('*$x$* and **$y$**', M))
+        expect(quikdown('*$x$* and **$y$**', I))
             .toBe(`<p><em class="quikdown-em">${span('x')}</em> and <strong class="quikdown-strong">${span('y')}</strong></p>`);
     });
 
     test('prices stay text', () => {
-        expect(quikdown('It costs $5 and $10.', M)).toBe('<p>It costs $5 and $10.</p>');
-        expect(quikdown('From $5 to $10 per $x$.', M)).toBe(`<p>From $5 to $10 per ${span('x')}.</p>`);
+        expect(quikdown('It costs $5 and $10.', I)).toBe('<p>It costs $5 and $10.</p>');
+        expect(quikdown('From $5 to $10 per $x$.', I)).toBe(`<p>From $5 to $10 per ${span('x')}.</p>`);
     });
 
-    test('whitespace rules: no space after the opening or before the closing $', () => {
-        expect(quikdown('$ x$ and $x $ and $ x $', M)).toBe('<p>$ x$ and $x $ and $ x $</p>');
+    test('whitespace and digit rules', () => {
+        expect(quikdown('$ x$ and $x $ and $ x $', I)).toBe('<p>$ x$ and $x $ and $ x $</p>');
+        expect(quikdown('$x$1', I)).toBe('<p>$x$1</p>');
+        expect(quikdown('let $x$ be', I)).toBe(`<p>let ${span('x')} be</p>`);
     });
 
-    test('a closing $ followed by a digit does not close', () => {
-        expect(quikdown('$x$1', M)).toBe('<p>$x$1</p>');
+    test('$$…$$ in a sentence stays text, with display math on or off', () => {
+        for (const options of [I, B]) {
+            expect(quikdown('a $$x$$ b', options)).toBe('<p>a $$x$$ b</p>');
+            expect(quikdown('see $$\\frac{1}{2}$$ here', options)).toBe('<p>see $$\\frac{1}{2}$$ here</p>');
+        }
     });
 
-    test('a single character is math', () => {
-        expect(quikdown('let $x$ be', M)).toBe(`<p>let ${span('x')} be</p>`);
+    test('a run of dollars never opens or closes math', () => {
+        expect(quikdown('$a$$b$ and $c$', I)).toBe(`<p>$a$$b$ and ${span('c')}</p>`);
+        expect(quikdown('$$$x$$$', I)).toBe('<p>$$$x$$$</p>');
     });
 
-    test('\\$ is a literal dollar', () => {
-        expect(quikdown('\\$x\\$ and \\$5', M)).toBe('<p>$x$ and $5</p>');
+    test('\\$ is a literal dollar, and cannot open or close math', () => {
+        expect(quikdown('\\$x\\$ and \\$5', I)).toBe('<p>$x$ and $5</p>');
+        expect(quikdown('\\$**bold**\\$', I)).toBe('<p>$<strong class="quikdown-strong">bold</strong>$</p>');
+        expect(quikdown('\\$$x$', I)).toBe(`<p>$${span('x')}</p>`);
     });
 
     test('\\$ inside math is kept for TeX', () => {
-        expect(quikdown('$\\$5 + \\`$', M)).toBe(`<p>${span('\\$5 + \\`')}</p>`);
+        expect(quikdown('$\\$5 + \\`$', I)).toBe(`<p>${span('\\$5 + \\`')}</p>`);
     });
 
     test('code spans are protected first', () => {
-        expect(quikdown('`$x$` and $y$', M)).toBe(`<p><code class="quikdown-code">$x$</code> and ${span('y')}</p>`);
-        // A span that would take in a code span is not math
-        expect(quikdown('$a `b` c$', M)).toBe('<p>$a <code class="quikdown-code">b</code> c$</p>');
+        expect(quikdown('`$x$` and $y$', I)).toBe(`<p><code class="quikdown-code">$x$</code> and ${span('y')}</p>`);
+        expect(quikdown('$a `b` c$', I)).toBe('<p>$a <code class="quikdown-code">b</code> c$</p>');
+    });
+
+    test('indented code is code', () => {
+        expect(quikdown('Para.\n\n    $x$ and $y_1 * z$\n\nAfter $w$.', I)).toBe(
+            '<p>Para.</p><pre class="quikdown-pre"><code class="quikdown-code">$x$ and $y_1 * z$</code></pre>' +
+            `<p>After ${span('w')}.</p>`
+        );
     });
 
     test('math does not cross a newline', () => {
-        expect(quikdown('$a\nb$', M)).toBe('<p>$a\nb$</p>');
+        expect(quikdown('$a\nb$', I)).toBe('<p>$a\nb$</p>');
     });
 
-    test('$$…$$ inside a line is inline math', () => {
-        expect(quikdown('$$a$$ and $$b$$', M)).toBe(`<p>${span('a')} and ${span('b')}</p>`);
-        expect(quikdown('see $$\\frac{1}{2}$$ here', M)).toBe(`<p>see ${span('\\frac{1}{2}')} here</p>`);
+    test('link destinations and URLs are not math', () => {
+        expect(quikdown('[x](https://e.x/$item$/y) and $z$', I))
+            .toBe(`<p><a class="quikdown-a" href="https://e.x/$item$/y" rel="noopener noreferrer">x</a> and ${span('z')}</p>`);
+        expect(quikdown('[x](/p/$a$ "t $b$")', I)).toBe('<p><a class="quikdown-a" href="/p/$a$" title="t $b$">x</a></p>');
+        expect(quikdown('see https://e.x/$a$/b and $z$', I))
+            .toBe(`<p>see <a class="quikdown-a" href="https://e.x/$a$/b" rel="noopener noreferrer">https://e.x/$a$/b</a> and ${span('z')}</p>`);
+        expect(quikdown('![a $x$ b]($s$.png)', I)).toBe('<p><img class="quikdown-img" src="$s$.png" alt="a $x$ b"></p>');
     });
 
-    test('empty or whitespace-only $$ $$ stays text', () => {
-        expect(quikdown('a $$ $$ b', M)).toBe('<p>a $$ $$ b</p>');
+    test('a URL inside TeX, as in \\href, is not a bare URL', () => {
+        expect(quikdown('see $\\href{https://e.x}{y}$ here', I)).toBe(`<p>see ${span('\\href{https://e.x}{y}')} here</p>`);
+        expect(quikdown_ast('see $\\href{https://e.x}{y}$', I).children[0].children[1]).toEqual({ type: 'math_inline', value: '\\href{https://e.x}{y}' });
+    });
+
+    test('math in link text is math', () => {
+        expect(quikdown('[the $x$ link](https://e.x)', I)).toContain(`>the ${span('x')} link</a>`);
+    });
+
+    test('with HTML allowed, tags and their attributes are not math', () => {
+        const html = quikdown('<a href="u$x$" title="$y$">t $z$</a>', { ...I, allow_unsafe_html: true });
+        expect(html).toBe(`<p><a href="u$x$" title="$y$">t ${span('z')}</a></p>`);
+        expect(quikdown('<b>$x$</b>', { ...I, allow_unsafe_html: ['b'] })).toBe(`<p><b>${span('x')}</b></p>`);
+    });
+
+    test('with HTML off, a < in prose does not hide math', () => {
+        expect(quikdown('a < b and $x$ > c', I)).toBe(`<p>a &lt; b and ${span('x')} &gt; c</p>`);
     });
 
     test('HTML in the TeX is escaped', () => {
-        expect(quikdown('a $<b>&"\'$ c', M)).toBe(`<p>a ${span('&lt;b&gt;&amp;&quot;&#39;')} c</p>`);
-        expect(quikdown('$<script>alert(1)</script>$', M)).not.toContain('<script>');
+        expect(quikdown('a $<b>&"\'$ c', I)).toBe(`<p>a ${span('&lt;b&gt;&amp;&quot;&#39;')} c</p>`);
+        expect(quikdown('$<script>alert(1)</script>$', I)).not.toContain('<script>');
     });
 
-    test('in headings, lists, blockquotes and table cells', () => {
-        expect(quikdown('# Heading $x$', M)).toBe(`<h1 class="quikdown-h1">Heading ${span('x')}</h1>`);
-        expect(quikdown('- item $x$', M)).toContain(`<li class="quikdown-li">item ${span('x')}</li>`);
-        expect(quikdown('> quote $x$', M)).toContain(`quote ${span('x')}`);
-        // The | inside math does not split the cell
-        const table = quikdown('| a | b |\n|---|---|\n| $|x|$ | 2 |', M);
+    test('in headings, lists, blockquotes, table cells and footnotes', () => {
+        expect(quikdown('# Heading $x$', I)).toBe(`<h1 class="quikdown-h1">Heading ${span('x')}</h1>`);
+        expect(quikdown('- item $x$', I)).toContain(`<li class="quikdown-li">item ${span('x')}</li>`);
+        expect(quikdown('> quote $x$', I)).toContain(`quote ${span('x')}`);
+        const table = quikdown('| a | b |\n|---|---|\n| $|x|$ | 2 |', I);
         expect(table).toContain(`<td class="quikdown-td">${span('|x|')}</td>`);
         expect(table.match(/<td/g)).toHaveLength(2);
+        expect(quikdown('Note[^1].\n\n[^1]: With $x^2$.', { ...I, footnotes: true })).toContain(`With ${span('x^2')}.`);
     });
 
     test('heading ids use the TeX, not the placeholder', () => {
-        expect(quikdown('# About $x$', { ...M, heading_ids: true })).toContain('id="about-x"');
+        expect(quikdown('# About $x$', { ...I, heading_ids: true })).toContain('id="about-x"');
     });
 
-    test('in link text and footnotes', () => {
-        expect(quikdown('[the $x$ link](https://e.x)', M)).toContain(`>the ${span('x')} link</a>`);
-        const html = quikdown('Note[^1].\n\n[^1]: With $x^2$.', { ...M, footnotes: true });
-        expect(html).toContain(`With ${span('x^2')}.`);
-    });
-
-    test('inline_styles: no class; the \\(…\\) delimiters remain', () => {
-        expect(quikdown('a $x$ b', { ...M, inline_styles: true })).toBe('<p>a <span>\\(x\\)</span> b</p>');
-    });
-
-    test('works with allow_unsafe_html', () => {
-        expect(quikdown('<b>$x$</b>', { ...M, allow_unsafe_html: true })).toBe(`<p><b>${span('x')}</b></p>`);
+    test('inline_styles: no class; the \\(…\\) delimiters and bd metadata remain', () => {
+        expect(quikdown('a $x$ b', { ...I, inline_styles: true })).toBe('<p>a <span>\\(x\\)</span> b</p>');
+        expect(quikdown_bd('a $x$ b', { ...I, inline_styles: true }))
+            .toBe('<p>a <span data-qd="$" data-qd-source="x">\\(x\\)</span> b</p>');
     });
 
     test('bidirectional output carries the marker and the source', () => {
-        expect(quikdown('a $x<y$ b', { ...M, bidirectional: true }))
+        expect(quikdown('a $x<y$ b', { ...I, bidirectional: true }))
             .toBe('<p>a <span class="quikdown-math" data-qd="$" data-qd-source="x&lt;y">\\(x&lt;y\\)</span> b</p>');
-        expect(quikdown('a $$x$$ b', { ...M, bidirectional: true })).toContain('data-qd="$$"');
+    });
+
+    test('long lines of dollars and unmatched delimiters stay text and scan quickly', () => {
+        const dollars = '$'.repeat(20000);
+        const unmatched = '$a '.repeat(20000).trim();
+        const start = Date.now();
+        expect(quikdown(dollars, B)).toBe(`<p>${dollars}</p>`);
+        expect(quikdown(unmatched, B)).toBe(`<p>${unmatched}</p>`);
+        expect(quikdown('$$\nx\n'.repeat(5000), B)).toContain(block('x'));
+        expect(Date.now() - start).toBeLessThan(2000);
     });
 });
 
-describe('quikdown: display math blocks', () => {
-    const block = (tex) => `<pre class="quikdown-pre"><code class="language-math">${tex}</code></pre>`;
-
+describe('display math blocks', () => {
     test('$$ on its own lines', () => {
-        expect(quikdown('$$\n\\sum_{n=1}^{\\infty} \\frac{1}{n^2} = \\frac{\\pi^2}{6}\n$$', M))
+        expect(quikdown('$$\n\\sum_{n=1}^{\\infty} \\frac{1}{n^2} = \\frac{\\pi^2}{6}\n$$', D))
             .toBe(block('\\sum_{n=1}^{\\infty} \\frac{1}{n^2} = \\frac{\\pi^2}{6}'));
     });
 
-    test('multi-line TeX, surrounding paragraphs and trailing spaces on the markers', () => {
-        const html = quikdown('Before.\n\n$$  \na &= b \\\\\nc &= d\n$$ \n\nAfter.', M);
-        expect(html).toBe(`<p>Before.</p>${block('a &amp;= b \\\\\nc &amp;= d')}<p>After.</p>`);
+    test('multi-line TeX keeps its lines; trailing spaces on the markers are fine', () => {
+        expect(quikdown('Before.\n\n$$  \na &= b % note\nc &= d\n$$ \n\nAfter.', D))
+            .toBe(`<p>Before.</p>${block('a &amp;= b % note\nc &amp;= d')}<p>After.</p>`);
     });
 
     test('$$TeX$$ alone on a line', () => {
-        expect(quikdown('$$x^2$$', M)).toBe(block('x^2'));
+        expect(quikdown('$$x^2$$', D)).toBe(block('x^2'));
     });
 
     test('a block directly after paragraph text', () => {
-        expect(quikdown('Text\n$$\nx\n$$', M)).toContain(block('x'));
-        expect(quikdown('Text\n$$\nx\n$$', M)).toMatch(/^<p>Text\n?<\/p>/);
+        expect(quikdown('Text\n$$\nx\n$$', D)).toContain(block('x'));
     });
 
-    test('unclosed or empty blocks stay text', () => {
-        expect(quikdown('$$\nx', M)).toBe('<p>$$\nx</p>');
-        expect(quikdown('$$\n\n$$', M)).toBe('<p>$$</p><p>$$</p>');
+    test('in a blockquote, with the > prefix on every line', () => {
+        expect(quikdown('> $$\n> x\n> y\n> $$', D))
+            .toBe(`<blockquote class="quikdown-blockquote">${block('x\ny')}</blockquote>`);
+        expect(quikdown('> > $$\n> > x\n> > $$', D))
+            .toBe(`<blockquote class="quikdown-blockquote"><blockquote class="quikdown-blockquote">${block('x')}</blockquote></blockquote>`);
+        expect(quikdown('> $$x$$', D)).toBe(`<blockquote class="quikdown-blockquote">${block('x')}</blockquote>`);
+        // A closing $$ outside the quote does not close a block inside it
+        expect(quikdown('> $$\n> x\n$$', D)).not.toContain('language-math');
+    });
+
+    test('in a list item it stays text (not supported in this version)', () => {
+        expect(quikdown('- item\n  $$\n  x\n  $$', D)).toBe('<ul class="quikdown-ul">\n<li class="quikdown-li">item $$ x $$</li>\n</ul>');
+    });
+
+    test('unclosed, empty or indented blocks stay text', () => {
+        expect(quikdown('$$\nx', D)).toBe('<p>$$\nx</p>');
+        expect(quikdown('$$\n\n$$', D)).toBe('<p>$$</p><p>$$</p>');
+        expect(quikdown('$$ $$', D)).toBe('<p>$$ $$</p>');
+        expect(quikdown('Para.\n\n    $$\n    x\n    $$', D)).toContain('<pre class="quikdown-pre"><code class="quikdown-code">$$\nx\n$$</code></pre>');
     });
 
     test('$$ inside a code fence is code', () => {
-        expect(quikdown('```\n$$\nx\n$$\n```', M)).toBe('<pre class="quikdown-pre"><code>$$\nx\n$$</code></pre>');
+        expect(quikdown('```\n$$\nx\n$$\n```', D)).toBe('<pre class="quikdown-pre"><code>$$\nx\n$$</code></pre>');
     });
 
-    test('blocks go to fence_plugin as lang "math"', () => {
+    test('blocks go to fence_plugin as lang "math", with the $$ source form', () => {
         const render = jest.fn((code, lang) => `<div class="m">${lang}:${code}</div>`);
-        expect(quikdown('$$\nx^2\n$$', { ...M, fence_plugin: { render } })).toBe('<div class="m">math:x^2</div>');
-        expect(render).toHaveBeenCalledWith('x^2', 'math');
+        expect(quikdown('$$\nx^2\n$$', { ...D, fence_plugin: { render } })).toBe('<div class="m">math:x^2</div>');
+        expect(render).toHaveBeenCalledWith('x^2', 'math', { fence: '$$' });
+        // A math fence is called as before
+        render.mockClear();
+        quikdown('```math\nx\n```', { ...D, fence_plugin: { render } });
+        expect(render.mock.calls[0]).toEqual(['x', 'math']);
+    });
+
+    test('a plugin that declines falls back to the math fence output', () => {
+        expect(quikdown('$$\nx\n$$', { ...D, fence_plugin: { render: () => undefined } })).toBe(block('x'));
     });
 
     test('bidirectional output records the $$ fence', () => {
-        expect(quikdown('$$\nx\n$$', { ...M, bidirectional: true }))
+        expect(quikdown('$$\nx\n$$', { ...D, bidirectional: true }))
             .toBe('<pre class="quikdown-pre" data-qd-fence="$$" data-qd-lang="math"><code class="language-math">x</code></pre>');
     });
 });
 
 describe('quikdown_bd: round-trip', () => {
-    const roundTrip = (md, options = M) => quikdown_bd.toMarkdown(quikdown_bd(md, options), options);
+    const roundTrip = (md, options = B) => quikdown_bd.toMarkdown(quikdown_bd(md, options), options);
 
     test.each([
-        'The area is $A = \\pi r^2$ and $$e^{i\\pi}$$ inline.',
+        'The area is $A = \\pi r^2$ and $$e$$ stays text.',
         '$$\n\\sum_{n=1}^{\\infty} \\frac{1}{n^2}\n$$',
+        '$$\na &= b % comment\nc &= d\n$$',
+        '> $$\n> x\n> $$',
         '# Heading $x$',
         '- item $x$\n- item $y_1$',
         '| a | b |\n| --- | --- |\n| $x_1$ | $|y|$ |',
         'It costs $5 and $10.',
         'Escaped \\$x\\$ stays escaped.',
+        '\\$**bold**\\$ is text.',
         '$a<b$ and $c&d$',
+        '[x](https://e.x/$item$/y) and $z$',
     ])('%j', (md) => {
         expect(roundTrip(md)).toBe(md);
-    });
-
-    test('escaped dollars in math and math in heading ids, through quikdown_bd', () => {
-        const html = quikdown_bd('# Cost \\* $\\$x$', { ...M, heading_ids: true });
-        expect(html).toContain('id="cost-x"');
-        expect(html).toContain('data-qd-source="\\$x"');
-        // (toMarkdown writes a lone \\* back as *, as before; the math is exact)
-        expect(quikdown_bd.toMarkdown(html, M)).toMatch(/ \$\\\$x\$$/);
     });
 
     test('a display block given as one line comes back as a block', () => {
         expect(roundTrip('$$x^2$$')).toBe('$$\nx^2\n$$');
     });
 
+    test('text dollars that would read back as math are escaped, others are not', () => {
+        const back = (html) => quikdown_bd.toMarkdown(html, I);
+        expect(back('<p>$x$</p>')).toBe('\\$x\\$');
+        expect(back('<p>$<strong>bold</strong>$</p>')).toBe('\\$**bold**\\$');
+        expect(back('<p>costs $5 and $10</p>')).toBe('costs $5 and $10');
+        // Next to a math span or another dollar: escaped, so no $$ run forms
+        expect(back('<p>$<span data-qd="$" data-qd-source="x">\\(x\\)</span></p>')).toBe('\\$$x$');
+        // A text $$ run stays, unless it starts a line and display math is on
+        expect(back('<p>a $$x$$ b</p>')).toBe('a $$x$$ b');
+        expect(back('<p>$$</p>')).toBe('$$');
+        expect(quikdown_bd.toMarkdown('<p>$$x$$</p>', B)).toBe('\\$\\$x$$');
+        expect(quikdown_bd.toMarkdown('<blockquote><p>$$</p></blockquote>', B)).toBe('> \\$\\$');
+        // Dollars in code are code
+        expect(back('<p><code>$x$</code></p>')).toBe('`$x$`');
+        // A $ in a link text is text; the URL keeps its dollars
+        expect(back('<p><a href="https://e.x/$a$">$b$</a></p>')).toBe('[\\$b\\$](https://e.x/$a$)');
+        expect(back('<p><a href="https://e.x/$a$">https://e.x/$a$</a></p>')).toBe('<https://e.x/$a$>');
+    });
+
+    test('the escape pass keeps the parser reading text as text', () => {
+        for (const md of ['\\$x\\$', '\\$**b**\\$', 'a \\$$x$ b', '\\$\\$y\\$\\$', 'x\\$ $y$ \\$z', '\\$\\$\nx\n\\$\\$', '> \\$\\$x\\$\\$']) {
+            const html = quikdown_bd(md, B);
+            const again = quikdown_bd(quikdown_bd.toMarkdown(html, B), B);
+            expect(again).toBe(html);
+        }
+    });
+
+    test('without inline_math, text dollars are written as they are', () => {
+        expect(quikdown_bd.toMarkdown('<p>$x$</p>')).toBe('$x$');
+        expect(quikdown_bd.toMarkdown('<p>$x$</p>', D)).toBe('$x$');
+    });
+
+    test('reference links with dollars in the text', () => {
+        const md = 'See [a $b$][r].\n\n[r]: https://e.x';
+        const html = quikdown_bd(md, { ...I, reference_links: true });
+        expect(quikdown_bd.toMarkdown(html, { ...I, reference_links: true })).toBe(md);
+    });
+
     test('footnote text keeps its math', () => {
         const md = 'Note[^1].\n\n[^1]: With $x^2$.';
-        expect(roundTrip(md, { ...M, footnotes: true })).toMatch(/\[\^1\]: With \$x\^2\$\.$/);
+        expect(roundTrip(md, { ...I, footnotes: true })).toBe(md);
     });
 
     test('a math span without data-qd-source uses its \\(…\\) text', () => {
-        expect(quikdown_bd.toMarkdown('<p>a <span data-qd="$">\\(x^2\\)</span> b</p>', M)).toBe('a $x^2$ b');
-        expect(quikdown_bd.toMarkdown('<table><thead><tr><th><span data-qd="$$">\\(y\\)</span></th></tr></thead></table>', M))
-            .toContain('| $$y$$ |');
+        expect(quikdown_bd.toMarkdown('<p>a <span data-qd="$">\\(x^2\\)</span> b</p>', I)).toBe('a $x^2$ b');
+        expect(quikdown_bd.toMarkdown('<table><thead><tr><th><span data-qd="$">\\(y\\)</span></th></tr></thead></table>', I))
+            .toContain('| $y$ |');
     });
 
     test('other spans pass through', () => {
-        expect(quikdown_bd.toMarkdown('<p>a <span class="x">b</span> c</p>', M)).toBe('a b c');
+        expect(quikdown_bd.toMarkdown('<p>a <span class="x">b</span> c</p>', I)).toBe('a b c');
     });
 
-    test('without the math option text dollars are not escaped', () => {
-        expect(quikdown_bd.toMarkdown('<p>$x$</p>')).toBe('$x$');
-        expect(quikdown_bd.toMarkdown('<p>$x$</p>', M)).toBe('\\$x\\$');
+    test('escaped dollars in math and math in heading ids', () => {
+        const html = quikdown_bd('# Cost $\\$x$', { ...I, heading_ids: true });
+        expect(html).toContain('id="cost-x"');
+        expect(html).toContain('data-qd-source="\\$x"');
+        expect(quikdown_bd.toMarkdown(html, I)).toBe('# Cost $\\$x$');
     });
 
     test('a $$ block stays $$ when a fence plugin reverse says ```', () => {
         const fence_plugin = {
-            render: (code, lang) => `<div class="m">${code}</div>`,
+            render: (code) => `<div class="m">${code}</div>`,
             reverse: (el) => ({ content: el.getAttribute('data-qd-source'), lang: 'math', fence: '```' }),
         };
-        const html = quikdown_bd('$$\nx^2\n$$', { ...M, fence_plugin });
-        expect(quikdown_bd.toMarkdown(html, { ...M, fence_plugin })).toBe('$$\nx^2\n$$');
-        // As a <pre> (the editor's preprocessed form) too
+        const html = quikdown_bd('$$\nx^2\n$$', { ...D, fence_plugin });
+        expect(quikdown_bd.toMarkdown(html, { ...D, fence_plugin })).toBe('$$\nx^2\n$$');
         const pre = '<pre data-qd-fence="$$" data-qd-lang="math"><code>x^2</code></pre>';
-        expect(quikdown_bd.toMarkdown(pre, { ...M, fence_plugin })).toBe('$$\nx^2\n$$');
-        // Other fences still follow the plugin
+        expect(quikdown_bd.toMarkdown(pre, { ...D, fence_plugin })).toBe('$$\nx^2\n$$');
         const other = '<pre data-qd-fence="~~~" data-qd-lang="js"><code>1</code></pre>';
         expect(quikdown_bd.toMarkdown(other, { fence_plugin: { reverse: () => ({ content: '1', fence: '```' }) } })).toBe('```js\n1\n```');
     });
@@ -252,65 +352,59 @@ describe('quikdown_bd: round-trip', () => {
 
 describe('quikdown_ast: math', () => {
     test('off by default', () => {
-        const ast = quikdown_ast('a $x$ b\n\n$$\ny\n$$');
-        expect(JSON.stringify(ast)).not.toContain('math');
+        expect(JSON.stringify(quikdown_ast('a $x$ b\n\n$$\ny\n$$'))).not.toContain('math');
+    });
+
+    test('flags are independent', () => {
+        expect(quikdown_ast('a $x$\n\n$$\ny\n$$', I).children.map(n => n.type)).toEqual(['paragraph', 'paragraph']);
+        expect(quikdown_ast('a $x$\n\n$$\ny\n$$', I).children[0].children[1]).toEqual({ type: 'math_inline', value: 'x' });
+        expect(quikdown_ast('a $x$\n\n$$\ny\n$$', D).children).toEqual([
+            { type: 'paragraph', children: [{ type: 'text', value: 'a $x$' }] },
+            { type: 'code_block', lang: 'math', content: 'y', fence: '$$' },
+        ]);
     });
 
     test('inline math nodes', () => {
-        const ast = quikdown_ast('The area is $A = \\pi r^2$ and $$e$$.', M);
-        expect(ast.children[0].children).toEqual([
+        expect(quikdown_ast('The area is $A = \\pi r^2$ and $$e$$.', I).children[0].children).toEqual([
             { type: 'text', value: 'The area is ' },
             { type: 'math_inline', value: 'A = \\pi r^2' },
-            { type: 'text', value: ' and ' },
-            { type: 'math_inline', value: 'e' },
-            { type: 'text', value: '.' },
+            { type: 'text', value: ' and $$e$$.' },
         ]);
     });
 
-    test('display blocks are math code blocks with the $$ fence', () => {
-        expect(quikdown_ast('$$\n\\sum x\n$$\n\n$$y^2$$', M).children).toEqual([
+    test('display blocks, also in blockquotes', () => {
+        expect(quikdown_ast('$$\n\\sum x\n$$\n\n$$y^2$$', D).children).toEqual([
             { type: 'code_block', lang: 'math', content: '\\sum x', fence: '$$' },
             { type: 'code_block', lang: 'math', content: 'y^2', fence: '$$' },
         ]);
+        expect(quikdown_ast('> $$\n> x\n> $$', D).children[0]).toEqual({
+            type: 'blockquote',
+            children: [{ type: 'code_block', lang: 'math', content: 'x', fence: '$$' }],
+        });
     });
 
     test('a block ends the paragraph before it', () => {
-        const ast = quikdown_ast('Text\n$$\nx\n$$', M);
-        expect(ast.children.map(n => n.type)).toEqual(['paragraph', 'code_block']);
+        expect(quikdown_ast('Text\n$$\nx\n$$', D).children.map(n => n.type)).toEqual(['paragraph', 'code_block']);
     });
 
-    test('unclosed and empty blocks are paragraph text', () => {
-        expect(quikdown_ast('$$\nx', M).children[0].type).toBe('paragraph');
-        expect(quikdown_ast('$$ $$', M).children[0].type).toBe('paragraph');
-        expect(quikdown_ast('$$\n\n$$', M).children.map(n => n.type)).toEqual(['paragraph', 'paragraph']);
-    });
-
-    test('the same rules as the parser for what is not math', () => {
-        const text = (md) => quikdown_ast(md, M).children[0].children;
-        expect(text('It costs $5 and $10.')).toEqual([{ type: 'text', value: 'It costs $5 and $10.' }]);
-        expect(text('$ x$ and $x $ and $x$1')).toEqual([{ type: 'text', value: '$ x$ and $x $ and $x$1' }]);
-        expect(text('$a\nb$')).toEqual([{ type: 'text', value: '$a\nb$' }]);
-        expect(text('trailing $')).toEqual([{ type: 'text', value: 'trailing $' }]);
-        expect(text('$x')).toEqual([{ type: 'text', value: '$x' }]);
-        expect(text('a $$ $$ b and $$x')).toEqual([{ type: 'text', value: 'a $$ $$ b and $$x' }]);
-    });
-
-    test('code spans and escaped dollars', () => {
-        expect(quikdown_ast('$a `b` c$', M).children[0].children).toEqual([
+    test('code spans, escaped dollars and URLs', () => {
+        expect(quikdown_ast('$a `b` c$', I).children[0].children).toEqual([
             { type: 'text', value: '$a ' },
             { type: 'code', value: 'b' },
             { type: 'text', value: ' c$' },
         ]);
-        expect(quikdown_ast('\\$x\\$ and $\\$5$', M).children[0].children).toEqual([
+        expect(quikdown_ast('\\$x\\$ and $\\$5$ and \\$$y$', I).children[0].children).toEqual([
             { type: 'text', value: '$x$ and ' },
             { type: 'math_inline', value: '\\$5' },
+            { type: 'text', value: ' and $' },
+            { type: 'math_inline', value: 'y' },
         ]);
-        // Without the option a backslash stays text
         expect(quikdown_ast('a \\$ b').children[0].children).toEqual([{ type: 'text', value: 'a \\$ b' }]);
+        expect(quikdown_ast('x $a https://e.x/$ y', I).children[0].children.some(n => n.type === 'math_inline')).toBe(false);
     });
 
     test('emphasis does not reach into math', () => {
-        expect(quikdown_ast('$a * b$ and *c*', M).children[0].children).toEqual([
+        expect(quikdown_ast('$a * b$ and *c*', I).children[0].children).toEqual([
             { type: 'math_inline', value: 'a * b' },
             { type: 'text', value: ' and ' },
             { type: 'em', children: [{ type: 'text', value: 'c' }] },
@@ -318,42 +412,66 @@ describe('quikdown_ast: math', () => {
     });
 
     test('in headings and table cells', () => {
-        expect(quikdown_ast('# H $x$', M).children[0].children).toEqual([
+        expect(quikdown_ast('# H $x$', I).children[0].children).toEqual([
             { type: 'text', value: 'H ' },
             { type: 'math_inline', value: 'x' },
         ]);
-        const table = quikdown_ast('| a |\n|---|\n| $y$ |', M).children[0];
-        expect(table.rows[0][0]).toEqual([{ type: 'math_inline', value: 'y' }]);
+        expect(quikdown_ast('| a |\n|---|\n| $y$ |', I).children[0].rows[0][0]).toEqual([{ type: 'math_inline', value: 'y' }]);
+    });
+});
+
+// The parser and the AST family must agree on what is math. These inputs
+// are checked against both: the math found in each output has to match.
+describe('quikdown and quikdown_ast agree', () => {
+    const SHARED = [
+        'a $x$ b',
+        'It costs $5 and $10.',
+        '$ x$ and $x $ and $x$1',
+        'a $$x$$ b and $a$$b$',
+        '\\$x\\$ and $\\$5$',
+        '$a\nb$',
+        '$a `b` c$',
+        '$$\nx\n$$',
+        '$$x$$',
+        '$$\nx',
+        '$$\n\n$$',
+        '> $$\n> x\n> $$',
+        '- item\n  $$\n  x\n  $$',
+        'Text\n$$\nx\n$$',
+        'x $y$',
+    ];
+    test.each(SHARED)('%j', (md) => {
+        const mathOf = (html) => (html.match(/\\\(.*?\\\)|language-math">[^<]*/g) || []).join('|');
+        expect(mathOf(quikdown_ast_html(md, B))).toBe(mathOf(quikdown(md, B)));
     });
 });
 
 describe('quikdown_json / quikdown_yaml / quikdown_ast_html: math', () => {
     test('JSON carries the math nodes', () => {
-        const json = JSON.parse(quikdown_json('a $x$\n\n$$\ny\n$$', M));
+        const json = JSON.parse(quikdown_json('a $x$\n\n$$\ny\n$$', B));
         expect(json.children[0].children[1]).toEqual({ type: 'math_inline', value: 'x' });
         expect(json.children[1]).toEqual({ type: 'code_block', lang: 'math', content: 'y', fence: '$$' });
         expect(quikdown_json('a $x$')).not.toContain('math_inline');
     });
 
     test('YAML carries the math nodes', () => {
-        const yaml = quikdown_yaml('a $x$\n\n$$\ny\n$$', M);
+        const yaml = quikdown_yaml('a $x$\n\n$$\ny\n$$', B);
         expect(yaml).toContain('type: math_inline');
         expect(yaml).toContain('lang: math');
         expect(yaml).toMatch(/fence: "?\$\$"?/);
     });
 
     test('AST → HTML renders inline math like the parser', () => {
-        expect(quikdown_ast_html('a $x<y$ b', M)).toBe('<p>a <span class="quikdown-math">\\(x&lt;y\\)</span> b</p>');
-        expect(quikdown_ast_html('a $x$ b', { ...M, inline_styles: true })).toBe('<p>a <span>\\(x\\)</span> b</p>');
-        expect(quikdown_ast_html('$$\ny\n$$', M)).toBe('<pre class="quikdown-pre"><code class="language-math">y</code></pre>');
+        expect(quikdown_ast_html('a $x<y$ b', I)).toBe('<p>a <span class="quikdown-math">\\(x&lt;y\\)</span> b</p>');
+        expect(quikdown_ast_html('a $x$ b', { ...I, inline_styles: true })).toBe('<p>a <span>\\(x\\)</span> b</p>');
+        expect(quikdown_ast_html('$$\ny\n$$', D)).toBe('<pre class="quikdown-pre"><code class="language-math">y</code></pre>');
         expect(quikdown_ast_html({ type: 'document', children: [{ type: 'paragraph', children: [{ type: 'math_inline' }] }] }))
             .toBe('<p><span class="quikdown-math">\\(\\)</span></p>');
     });
 
     test('AST → HTML from YAML and JSON input keeps math', () => {
-        const yaml = quikdown_yaml('a $x$', M);
-        expect(quikdown_ast_html(yaml)).toContain('<span class="quikdown-math">\\(x\\)</span>');
-        expect(quikdown_ast_html(quikdown_json('a $x$', M))).toContain('<span class="quikdown-math">\\(x\\)</span>');
+        expect(quikdown_ast_html(quikdown_yaml('a $x$', I))).toContain('<span class="quikdown-math">\\(x\\)</span>');
+        expect(quikdown_ast_html(quikdown_json('a $x$', I))).toContain('<span class="quikdown-math">\\(x\\)</span>');
     });
 });
 
@@ -361,37 +479,22 @@ describe('quikdown_json / quikdown_yaml / quikdown_ast_html: math', () => {
 // AST parser, so the math rules are exercised through each of them too.
 describe('math rules through every AST bundle', () => {
     const CORPUS = [
-        '$$x$$',                 // one-line display block
-        '$$ $$',                 // empty one-line block: text
-        '$$\nx\n$$',             // display block
-        '$$\n\n$$',              // empty block: text
-        '$$\nx',                 // unclosed block: text
-        'Text\n$$\nx\n$$',       // a block ends the paragraph
-        'a $$x$$ b',             // $$ inline
-        'a $$x',                 // $$ unclosed
-        'a $$ $$ b',             // empty $$: text
-        'a $$x\ny$$ b',          // $$ across a newline: text
-        'a $$x$y$$ b',           // $ inside $$: not math
-        'a $ b and a $',         // $ before whitespace or at the end
-        '$a\\$b$ and \\$',       // escaped dollar inside and outside
-        '$a\nb$',                // newline: text
-        '$a `b` c$',             // code span inside: text
-        '$x $ and $x$1',         // closing rules
-        'x $y$',                 // math
+        '$$x$$', '$$ $$', '$$\nx\n$$', '$$\n\n$$', '$$\nx', 'Text\n$$\nx\n$$', '> $$\n> x\n> $$',
+        'a $$x$$ b', 'a $ b and a $', '$a\\$b$ and \\$', '\\$$x$', '$a\nb$', '$a `b` c$',
+        '$x $ and $x$1 and $x$$', 'x $y$', 'x $a https://e.x/$ y', 'an $open span',
     ];
-
-    const expected = CORPUS.map(md => quikdown_ast(md, M));
+    const expected = CORPUS.map(md => quikdown_ast(md, B));
 
     test('quikdown_json.parse gives the same AST as quikdown_ast', () => {
-        CORPUS.forEach((md, i) => expect(quikdown_json.parse(md, M)).toEqual(expected[i]));
-        CORPUS.forEach((md, i) => expect(JSON.parse(quikdown_json(md, M))).toEqual(expected[i]));
+        CORPUS.forEach((md, i) => expect(quikdown_json.parse(md, B)).toEqual(expected[i]));
+        CORPUS.forEach((md, i) => expect(JSON.parse(quikdown_json(md, B))).toEqual(expected[i]));
     });
 
     test('quikdown_yaml serialises the same AST as quikdown_ast', () => {
-        CORPUS.forEach((md, i) => expect(quikdown_yaml(md, M)).toBe(quikdown_yaml.stringify(expected[i])));
+        CORPUS.forEach((md, i) => expect(quikdown_yaml(md, B)).toBe(quikdown_yaml.stringify(expected[i])));
     });
 
     test('quikdown_ast_html renders markdown the same as the AST it would parse', () => {
-        CORPUS.forEach((md, i) => expect(quikdown_ast_html(md, M)).toBe(quikdown_ast_html(expected[i])));
+        CORPUS.forEach((md, i) => expect(quikdown_ast_html(md, B)).toBe(quikdown_ast_html(expected[i])));
     });
 });

@@ -140,8 +140,8 @@ function sanitizeUrl(url, allowUnsafe = false) {
  *   │      Cannot cross newlines (scoped to single line).     │
  *   │  1d. Remaining backslash escapes (\* \_ etc.) → §BE§   │
  *   │      Only ASCII punctuation is escapable; \a stays.     │
- *   │  With the math option: $$ blocks become §CB§ (lang     │
- *   │  math), \$ a §BE§, and $…$ spans §MA§ placeholders.    │
+ *   │  display_math: $$ blocks become §CB§ (lang math).       │
+ *   │  inline_math: \$ becomes a §BE§, $…$ spans §MA§.       │
  *   ├─────────────────────────────────────────────────────────┤
  *   │  Phase 2 — HTML Escaping                                │
  *   │  Escape &, <, >, ", ' in the remaining text to prevent │
@@ -201,7 +201,7 @@ const PLACEHOLDER_HT = '§HT';  // safe HTML tags (limited mode)
 const PLACEHOLDER_BE = '§BE';  // backslash escapes
 const PLACEHOLDER_NL = '§NL§'; // newlines inside indented code (restored in Phase 4)
 const PLACEHOLDER_HB = '§HB';  // raw HTML blocks (allow_unsafe_html modes)
-const PLACEHOLDER_MA = '§MA';  // inline math spans (math option)
+const PLACEHOLDER_MA = '§MA';  // inline math spans (inline_math option)
 
 /** Attributes whose values need URL sanitization */
 const URL_ATTRIBUTES = { href:1, src:1, action:1, formaction:1, "xlink:href":1 };
@@ -755,7 +755,7 @@ function quikdown(markdown, options = {}) {
     }
 
     // ── Unpack options ──
-    const { fence_plugin, inline_styles = false, bidirectional = false, lazy_linefeeds = false, allow_unsafe_html = false, heading_ids = false, reference_links = false, footnotes = false, decode_entities = true, math = false } = options;
+    const { fence_plugin, inline_styles = false, bidirectional = false, lazy_linefeeds = false, allow_unsafe_html = false, heading_ids = false, reference_links = false, footnotes = false, decode_entities = true, inline_math = false, display_math = false } = options;
     const styles = QUIKDOWN_STYLES;
     const getAttr = createGetAttr(inline_styles, styles);
     const headingSlugCounts = new Map();
@@ -884,16 +884,23 @@ function quikdown(markdown, options = {}) {
     // arguments), Group 3 = code body.
     html = html.replace(/^(```|~~~)([^\n]*)\n([\s\S]*?)^\1$/gm, (match, fence, lang, code) => pushCodeBlock(fence, lang, code));
 
-    // ── Display math blocks (math option) ──
+    // ── Display math blocks (display_math option) ──
     // $$ on its own line, the TeX, then $$ on its own line; or $$TeX$$
-    // alone on one line. Rendered as a fenced block with lang "math", so
+    // alone on one line. Inside a blockquote every line carries the same
+    // > prefix, which is kept on the placeholder line so the block stays
+    // in the quote. Rendered as a fenced block with lang "math", so
     // fence_plugin handles both forms; the fence "$$" is kept for the
     // round-trip. Fences were extracted above, so $$ inside one stays.
-    if (math) {
-        html = html.replace(/^\$\$[ \t]*\n([\s\S]*?)^\$\$[ \t]*$|^\$\$([^\n$]+)\$\$[ \t]*$/gm, (match, block, line) => {
-            const tex = block !== undefined ? block : line;
-            return tex.trim() ? pushCodeBlock('$$', 'math', tex.trim()) : match;
-        });
+    if (display_math) {
+        // eslint-disable-next-line security/detect-unsafe-regex -- each opener stops at the first $$ line with its prefix; a later $$ line closes an unclosed one
+        html = html.replace(/^((?:>[ \t]?)*)\$\$[ \t]*\n((?:\1.*\n)*?)\1\$\$[ \t]*$|^((?:>[ \t]?)*)\$\$([^\n$]+)\$\$[ \t]*$/gm,
+            (match, prefix, body, linePrefix, line) => {
+                const tex = body !== undefined
+                    ? body.split('\n').map(l => l.slice(prefix.length)).join('\n').trim()
+                    : line.trim();
+                if (!tex) return match;
+                return (body !== undefined ? prefix : linePrefix) + pushCodeBlock('$$', 'math', tex);
+            });
     }
 
     // ── Escaped backticks ──
@@ -915,28 +922,39 @@ function quikdown(markdown, options = {}) {
         return placeholder;
     });
 
-    // ── Inline math (math option) ──
+    // ── Inline math (inline_math option) ──
     // \$ is a literal dollar. $TeX$ is math when the opening $ is not
     // followed by whitespace and the closing $ is not preceded by
     // whitespace or followed by a digit, so "costs $5 and $10" stays
-    // text. $$TeX$$ inside a line is inline math too. Math does not cross
-    // a newline, and a span that would take in a code span is not math.
-    const mathSpans = [];     // Array of {tex, marker}
-    if (math) {
+    // text. A run of two or more dollars never opens or closes inline
+    // math, so $$…$$ inside a sentence stays text. Math does not cross a
+    // newline, does not take in a code span, and is not looked for in
+    // link destinations, URLs or (with HTML allowed) HTML tags.
+    const mathSpans = [];     // Array of {tex, src}
+    if (inline_math) {
         html = html.replace(/\\\$/g, () => {
             const placeholder = `${PLACEHOLDER_BE}${backslashEscapes.length}§`;
             backslashEscapes.push('$');
             return placeholder;
         });
+        // Ranges where a $ is part of a URL or a tag, not of prose
+        const noMath = [];
+        // Bare URLs as the autolink rule below finds them: after a space or at a line start
+        const rangePatterns = [/\]\([^)\n]*\)/g, /(?:^|(?<=\s))https?:\/\/[^\s<]+/gm];
+        if (allow_unsafe_html) rangePatterns.push(/<\/?[A-Za-z][^>\n]*>/g);
+        for (const re of rangePatterns) {
+            let m;
+            while ((m = re.exec(html)) !== null) noMath.push([m.index, m.index + m[0].length]);
+        }
         // eslint-disable-next-line security/detect-unsafe-regex -- linear: content cannot contain $, so each start scans to the next $ or newline once
-        html = html.replace(/\$\$([^\n$]+?)\$\$|\$([^\s$](?:[^\n$]*[^\s$])?)\$(?!\d)/g, (match, dbl, single) => {
-            const tex = dbl !== undefined ? dbl : single;
-            if (tex.includes(PLACEHOLDER_IC) || !tex.trim()) return match;
+        html = html.replace(/(?<!\$)\$([^\s$](?:[^\n$]*[^\s$])?)\$(?![\d$])/g, (match, tex, offset) => {
+            const end = offset + match.length;
+            if (tex.includes(PLACEHOLDER_IC) || noMath.some(([a, b]) => offset < b && end > a)) return match;
             const placeholder = `${PLACEHOLDER_MA}${mathSpans.length}§`;
-            // An escaped \$ or \` inside the TeX is TeX's own escape: keep it
             mathSpans.push({
+                // An escaped \$ or \` inside the TeX is TeX's own escape: keep it
                 tex: tex.replace(/§BE(\d+)§/g, (_, i) => '\\' + backslashEscapes[i]),
-                marker: dbl !== undefined ? '$$' : '$'
+                src: match
             });
             return placeholder;
         });
@@ -1412,7 +1430,10 @@ function quikdown(markdown, options = {}) {
 
         if (block.custom && fence_plugin && fence_plugin.render) {
             // Delegate to the user-provided fence plugin.
-            replacement = fence_plugin.render(block.code, block.lang);
+            // A $$ display math block also tells the plugin its source form
+            replacement = block.fence === '$$'
+                ? fence_plugin.render(block.code, block.lang, { fence: '$$' })
+                : fence_plugin.render(block.code, block.lang);
 
             if (replacement === undefined) {
                 // Plugin declined — fall back to default rendering.
@@ -1453,11 +1474,18 @@ function quikdown(markdown, options = {}) {
 
     // Restore inline math as \(TeX\), the default inline delimiters of
     // MathJax and KaTeX auto-render
-    mathSpans.forEach(({ tex, marker }, i) => {
-        /* istanbul ignore next - bd-only branch */
-        const source = bidirectional ? ` data-qd-source="${escapeHtml(tex)}"` : '';
-        html = html.replace(`${PLACEHOLDER_MA}${i}§`, () => `<span${getAttr('math')}${dataQd(marker)}${source}>\\(${escapeHtml(tex)}\\)</span>`);
-    });
+    if (mathSpans.length) {
+        // Inside an indented code block the dollars are code: show the source
+        const asSource = (block) => block.replace(/§MA(\d+)§/g, (_, i) => escapeHtml(mathSpans[i].src));
+        html = html.replace(/<pre[^>]*>[\s\S]*?<\/pre>/g, asSource);
+        // In an attribute (image alt text) a span cannot go: keep the source
+        html = html.replace(/<[^>]*§MA\d+§[^>]*>/g, asSource);
+        mathSpans.forEach(({ tex }, i) => {
+            /* istanbul ignore next - bd-only branch */
+            const source = bidirectional ? ` data-qd-source="${escapeHtml(tex)}"` : '';
+            html = html.replace(`${PLACEHOLDER_MA}${i}§`, () => `<span${getAttr('math')}${dataQd('$')}${source}>\\(${escapeHtml(tex)}\\)</span>`);
+        });
+    }
 
     // Restore backslash escapes
     backslashEscapes.forEach((char, i) => {
@@ -1985,8 +2013,8 @@ function escapeMarkdownText(text, escapeTags) {
 }
 
 /**
- * A fenced block in markdown. "$$" is a display math block (math option):
- * it has no language after the opening marker.
+ * A fenced block in markdown. "$$" is a display math block (display_math
+ * option): it has no language after the opening marker.
  */
 function fencedBlock(fence, lang, content) {
     if (fence === '$$') return `$$\n${content}\n$$\n\n`;
@@ -1994,19 +2022,55 @@ function fencedBlock(fence, lang, content) {
 }
 
 /**
- * With the math option, text that would read back as math ($x$) has its
- * dollars escaped, so it stays text. The pattern is the parser's.
+ * Inline math as the parser reads it (inline_math option). With that
+ * option, a dollar from text is written as a placeholder character while
+ * the document is walked; once the whole line is known, a dollar that
+ * would read back as a math delimiter is escaped (\$), so text stays
+ * text. Dollars from math spans are real and stay as they are.
  */
 // eslint-disable-next-line security/detect-unsafe-regex -- linear: content cannot contain $, so each start scans to the next $ or newline once
-const MATH_TEXT = /\$\$([^\n$]+?)\$\$|\$([^\s$](?:[^\n$]*[^\s$])?)\$(?!\d)/g;
+const INLINE_MATH = /(?<!\$)\$([^\s$](?:[^\n$]*[^\s$])?)\$(?![\d$])/g;
+const TEXT_DOLLAR = '\uE000';
+
+function escapeTextDollars(line, displayMath) {
+    if (!line.includes(TEXT_DOLLAR)) return line;
+    // Read the line as the parser would, with code spans blanked out
+    const probe = line.replace(new RegExp(TEXT_DOLLAR, 'g'), '$')
+        .replace(/`[^`\n]+`/g, m => ' '.repeat(m.length));
+    const delimiters = new Set();
+    let m;
+    INLINE_MATH.lastIndex = 0;
+    while ((m = INLINE_MATH.exec(probe)) !== null) {
+        delimiters.add(m.index);
+        delimiters.add(m.index + m[0].length - 1);
+    }
+    // With display math, $$ at the start of a line could open a block
+    const lead = displayMath ? line.match(new RegExp(`^(?:>[ \\t]?)*${TEXT_DOLLAR}{2}`)) : null;
+    const leadEnd = lead ? lead[0].length : 0;
+    let out = '';
+    for (let i = 0; i < line.length; i++) {
+        if (line[i] !== TEXT_DOLLAR) {
+            out += line[i];
+            continue;
+        }
+        // A text dollar next to a math span's $ would turn that span into
+        // a $$ run, which is not math: escape it. A run of text dollars
+        // alone cannot open inline math and is left as it is.
+        const nextToMath = line[i - 1] === '$' || line[i + 1] === '$';
+        out += delimiters.has(i) || nextToMath || i < leadEnd ? '\\$' : '$';
+    }
+    return out;
+}
 
 quikdown_bd.toMarkdown = function(htmlOrElement, options = {}) {
     // Pass the allow_unsafe_html used to render, so text that looks like a
     // tag is written back as \< and stays text (see escapeMarkdownText)
     const mdText = (text) => {
         const out = escapeMarkdownText(text, !!options.allow_unsafe_html);
-        return options.math ? out.replace(MATH_TEXT, m => m.replace(/\$/g, '\\$')) : out;
+        return options.inline_math ? out.replace(/\$/g, TEXT_DOLLAR) : out;
     };
+    // Text with text dollars as plain dollars, for comparisons with attributes
+    const plainDollars = (text) => text.replace(new RegExp(TEXT_DOLLAR, 'g'), '$');
 
     // Accept either HTML string or DOM element
     let container;
@@ -2026,10 +2090,9 @@ quikdown_bd.toMarkdown = function(htmlOrElement, options = {}) {
 
     // The markdown of an inline math span, or null for any other node
     function mathSource(node) {
-        const marker = node.getAttribute('data-qd');
-        if (node.tagName !== 'SPAN' || (marker !== '$' && marker !== '$$')) return null;
+        if (node.tagName !== 'SPAN' || node.getAttribute('data-qd') !== '$') return null;
         const tex = node.getAttribute('data-qd-source');
-        return marker + (tex !== null ? tex : node.textContent.replace(/^\\\(|\\\)$/g, '')) + marker;
+        return '$' + (tex !== null ? tex : node.textContent.replace(/^\\\(|\\\)$/g, '')) + '$';
     }
 
     // Plain text of an element (table cells, footnotes), keeping inline math
@@ -2155,7 +2218,7 @@ quikdown_bd.toMarkdown = function(htmlOrElement, options = {}) {
                 const refId = node.getAttribute('data-qd-ref');
                 if (refId !== null) {
                     const linkText = childContent.trim() || node.getAttribute('data-qd-text') || '';
-                    const defId = refId === '' ? linkText : refId;
+                    const defId = refId === '' ? plainDollars(linkText) : refId;
                     if (!refDefs.has(defId.toLowerCase())) {
                         refDefs.set(defId.toLowerCase(), {
                             id: defId,
@@ -2167,7 +2230,7 @@ quikdown_bd.toMarkdown = function(htmlOrElement, options = {}) {
                         // Collapsed reference: [text][]
                         return `[${linkText}][]`;
                     }
-                    if (refId.toLowerCase() === linkText.toLowerCase()) {
+                    if (refId.toLowerCase() === plainDollars(linkText).toLowerCase()) {
                         // Shortcut reference: [id]
                         return `[${refId}]`;
                     }
@@ -2176,7 +2239,7 @@ quikdown_bd.toMarkdown = function(htmlOrElement, options = {}) {
                 }
                 const linkText = childContent.trim() || node.getAttribute('data-qd-text') || '';
                 // Check for autolinks
-                if (linkText === href && !dataQd) {
+                if (plainDollars(linkText) === href && !dataQd) {
                     return `<${href}>`;
                 }
                 return `[${linkText}](${href})`;
@@ -2460,6 +2523,7 @@ quikdown_bd.toMarkdown = function(htmlOrElement, options = {}) {
     // Clean up
     markdown = markdown.replace(/\n{3,}/g, '\n\n'); // Remove excessive newlines
     markdown = markdown.trim();
+    if (options.inline_math) markdown = markdown.split('\n').map(line => escapeTextDollars(line, !!options.display_math)).join('\n');
 
     // Write the reference-link definitions back, after the content
     if (refDefs.size > 0) {
