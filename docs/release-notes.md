@@ -1,6 +1,6 @@
 # Release Notes
 
-## v1.3.8 (unreleased)
+## v1.3.8
 
 Three additions from host apps that embed the editor. Everything new is opt-in. No existing option, function or method changes. A few fixes change output for documents that were rendered wrongly before: the stray line before footnotes and the indented code fixes, described below.
 
