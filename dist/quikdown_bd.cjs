@@ -1,6 +1,6 @@
 /**
  * quikdown_bd - Bidirectional Markdown Parser
- * @version 1.3.7
+ * @version 1.3.8
  * @license BSD-2-Clause
  * @copyright DeftIO 2025
  */
@@ -54,6 +54,134 @@ function isHRLine(trimmed) {
         if (stripped[i] !== ch) return false;
     }
     return true;
+}
+
+/**
+ * Check if a trimmed line opens a code fence.
+ * Returns { char, len, lang } if it does, or null otherwise.
+ *
+ * A fence opener is 3+ identical backticks or tildes at the start of a line,
+ * optionally followed by a language tag.
+ *
+ * @param {string} trimmed  The line, already trimmed
+ * @returns {{ char: string, len: number, lang: string } | null}
+ */
+function fenceOpen(trimmed) {
+    if (trimmed.length < 3) return null;
+    const ch = trimmed[0];
+    if (ch !== '`' && ch !== '~') return null;
+
+    let len = 1;
+    while (len < trimmed.length && trimmed[len] === ch) len++;
+    if (len < 3) return null;
+
+    const lang = trimmed.slice(len).trim();
+    return { char: ch, len, lang };
+}
+
+/**
+ * Check if a trimmed line closes an open fence.
+ * The closing fence must use the same character, be at least as long,
+ * and have no content after (optional trailing whitespace only).
+ *
+ * @param {string} trimmed   The line, already trimmed
+ * @param {string} openChar  The fence character ('`' or '~')
+ * @param {number} openLen   Length of the opening fence marker
+ * @returns {boolean}
+ */
+function isFenceClose(trimmed, openChar, openLen) {
+    if (trimmed.length < openLen) return false;
+
+    let len = 0;
+    while (len < trimmed.length && trimmed[len] === openChar) len++;
+    if (len < openLen) return false;
+
+    // Rest must be whitespace only
+    for (let i = len; i < trimmed.length; i++) {
+        if (trimmed[i] !== ' ' && trimmed[i] !== '\t') return false;
+    }
+    return true;
+}
+
+/**
+ * The blockquote prefix of a line: how many > markers it has, and where
+ * the text after them starts. A > followed by any spaces is one level,
+ * as quikdown_ast reads quotes.
+ */
+function quotePrefix(line, maxDepth = Infinity) {
+    let k = 0;
+    let depth = 0;
+    while (depth < maxDepth && line[k] === '>') {
+        depth++;
+        k++;
+        while (line[k] === ' ' || line[k] === '\t') k++;
+    }
+    return { depth, len: k };
+}
+
+const MATH_FENCE_LINE = /^\$\$[ \t]*$/;
+const MATH_ONE_LINE = /^\$\$([^$]+)\$\$[ \t]*$/;
+
+/**
+ * Find display math blocks (display_math option) and replace each with the
+ * string makeBlock(tex, lineIndex) returns. Used by quikdown (with
+ * fences already set aside) and by quikdown_bd.toMarkdown (to tell which
+ * text $$ lines would open a block). The rules match quikdown_ast's. A block is $$ on its own line, the TeX,
+ * then $$ on its own line at the same quote depth, or $$TeX$$ alone on a
+ * line. Inside a blockquote every line of the block carries the quote's >
+ * markers (spacing may vary); the replacement keeps the opener's prefix so
+ * the block stays in the quote. A block cannot take in a code fence (a line
+ * isBarrier(line) is true) and cannot be empty; when an opener finds
+ * no closer, the next $$ line may open a block of its own.
+ */
+function scanDisplayMath(text, makeBlock, isBarrier) {
+    const lines = text.split('\n');
+    const out = [];
+    for (let i = 0; i < lines.length; i++) {
+        const line = lines[i];
+        const { depth, len } = quotePrefix(line);
+        const rest = line.slice(len);
+        const one = rest.match(MATH_ONE_LINE);
+        if (one && one[1].trim()) {
+            out.push(line.slice(0, len) + makeBlock(one[1].trim(), i));
+            continue;
+        }
+        // A failed search cannot pass another opener of the same depth (it
+        // would have been the closer), so each line is searched once per
+        // quote depth: the scan is linear in the document
+        if (MATH_FENCE_LINE.test(rest)) {
+            const body = [];
+            let close = -1;
+            for (let j = i + 1; j < lines.length; j++) {
+                const p = quotePrefix(lines[j], depth);
+                if (p.depth < depth || isBarrier(lines[j])) break;
+                const inner = lines[j].slice(p.len);
+                if (quotePrefix(inner).depth === 0 && MATH_FENCE_LINE.test(inner)) {
+                    close = j;
+                    break;
+                }
+                body.push(inner);
+            }
+            const tex = body.join('\n').trim();
+            if (close > 0 && tex) {
+                out.push(line.slice(0, len) + makeBlock(tex, i));
+                i = close;
+                continue;
+            }
+        }
+        out.push(line);
+    }
+    return out.join('\n');
+}
+
+/** A private-use character not found in `source`, or null if all are. */
+function pickMarker(source) {
+    for (let code = 0xE000; code <= 0xF8FF; code++) {
+        const ch = String.fromCharCode(code);
+        if (!source.includes(ch)) return ch;
+    }
+    /* istanbul ignore next - needs a text holding all 6,400 private-use characters */
+    return null;
 }
 
 /**
@@ -140,6 +268,8 @@ function sanitizeUrl(url, allowUnsafe = false) {
  *   │      Cannot cross newlines (scoped to single line).     │
  *   │  1d. Remaining backslash escapes (\* \_ etc.) → §BE§   │
  *   │      Only ASCII punctuation is escapable; \a stays.     │
+ *   │  display_math: $$ blocks become §CB§ (lang math).       │
+ *   │  inline_math: \$ becomes a §BE§, $…$ spans §MA§.       │
  *   ├─────────────────────────────────────────────────────────┤
  *   │  Phase 2 — HTML Escaping                                │
  *   │  Escape &, <, >, ", ' in the remaining text to prevent │
@@ -187,7 +317,7 @@ function sanitizeUrl(url, allowUnsafe = false) {
 // ────────────────────────────────────────────────────────────────────
 
 /** Build-time version stamp (injected by tools/updateVersion) */
-const quikdownVersion = '1.3.7';
+const quikdownVersion = '1.3.8';
 
 /** CSS class prefix used for all generated elements */
 const CLASS_PREFIX = 'quikdown-';
@@ -199,6 +329,7 @@ const PLACEHOLDER_HT = '§HT';  // safe HTML tags (limited mode)
 const PLACEHOLDER_BE = '§BE';  // backslash escapes
 const PLACEHOLDER_NL = '§NL§'; // newlines inside indented code (restored in Phase 4)
 const PLACEHOLDER_HB = '§HB';  // raw HTML blocks (allow_unsafe_html modes)
+const PLACEHOLDER_MA = '§MA';  // inline math spans (inline_math option)
 
 /** Attributes whose values need URL sanitization */
 const URL_ATTRIBUTES = { href:1, src:1, action:1, formaction:1, "xlink:href":1 };
@@ -752,10 +883,17 @@ function quikdown(markdown, options = {}) {
     }
 
     // ── Unpack options ──
-    const { fence_plugin, inline_styles = false, bidirectional = false, lazy_linefeeds = false, allow_unsafe_html = false, heading_ids = false, reference_links = false, footnotes = false, decode_entities = true } = options;
+    const { fence_plugin, inline_styles = false, bidirectional = false, lazy_linefeeds = false, allow_unsafe_html = false, heading_ids = false, reference_links = false, footnotes = false, decode_entities = true, inline_math = false, display_math = false } = options;
     const styles = QUIKDOWN_STYLES;
     const getAttr = createGetAttr(inline_styles, styles);
     const headingSlugCounts = new Map();
+
+    // § delimits the parser's placeholders (§CB0§ and so on). A § in the
+    // text is held as a private-use character the text does not contain,
+    // so text such as "§CB0§" stays text, and is put back at the end.
+    const sect = markdown.includes('§') ? pickMarker(markdown) : null;
+    const unSect = (s) => (sect ? s.split(sect).join('§') : s);
+    if (sect) markdown = markdown.split('§').join(sect);
 
     // ── Helpers (closed over options) ──
 
@@ -847,12 +985,8 @@ function quikdown(markdown, options = {}) {
     const codeBlocks = [];    // Array of {lang, code, custom, fence, hasReverse}
     const inlineCodes = [];   // Array of escaped-HTML strings
 
-    // ── Fenced code blocks ──
-    // Matches paired fences: ``` with ``` and ~~~ with ~~~.
-    // The fence must start at column 0 of a line (^ with /m flag).
-    // Group 1 = fence marker, Group 2 = info string (language, then any
-    // arguments), Group 3 = code body.
-    html = html.replace(/^(```|~~~)([^\n]*)\n([\s\S]*?)^\1$/gm, (match, fence, lang, code) => {
+    // Store a code block and return its placeholder.
+    const pushCodeBlock = (fence, lang, code) => {
         const placeholder = `${PLACEHOLDER_CB}${codeBlocks.length}§`;
         const langTrimmed = lang ? lang.trim() : '';
 
@@ -876,7 +1010,24 @@ function quikdown(markdown, options = {}) {
             });
         }
         return placeholder;
-    });
+    };
+
+    // ── Fenced code blocks ──
+    // Matches paired fences: ``` with ``` and ~~~ with ~~~.
+    // The fence must start at column 0 of a line (^ with /m flag).
+    // Group 1 = fence marker, Group 2 = info string (language, then any
+    // arguments), Group 3 = code body.
+    html = html.replace(/^(```|~~~)([^\n]*)\n([\s\S]*?)^\1$/gm, (match, fence, lang, code) => pushCodeBlock(fence, lang, code));
+
+    // ── Display math blocks (display_math option) ──
+    // $$ on its own line, the TeX, then $$ on its own line; or $$TeX$$
+    // alone on one line. Rendered as a fenced block with lang "math", so
+    // fence_plugin handles both forms; the fence "$$" is kept for the
+    // round-trip. The rules match quikdown_ast's (see scanDisplayMath).
+    if (display_math) {
+        // Fences are placeholders by now: a block cannot take one in
+        html = scanDisplayMath(html, (tex) => pushCodeBlock('$$', 'math', tex), line => line.includes(PLACEHOLDER_CB));
+    }
 
     // ── Escaped backticks ──
     // Extract \` before inline code extraction so an escaped backtick
@@ -896,6 +1047,48 @@ function quikdown(markdown, options = {}) {
         inlineCodes.push(escapeHtml(code));
         return placeholder;
     });
+
+    // ── Inline math (inline_math option) ──
+    // \$ is a literal dollar. $TeX$ is math when the opening $ is not
+    // followed by whitespace and the closing $ is not preceded by
+    // whitespace or followed by a digit, so "costs $5 and $10" stays
+    // text. A run of two or more dollars never opens or closes inline
+    // math, so $$…$$ inside a sentence stays text. Math does not cross a
+    // newline, does not take in a code span, and is not looked for in
+    // link destinations, URLs or (with HTML allowed) HTML tags.
+    const mathSpans = [];     // Array of {tex, src}
+    // With either math option, \$ is a literal dollar, so text can say
+    // \$\$x$$ without opening a display block
+    if (inline_math || display_math) {
+        html = html.replace(/\\\$/g, () => {
+            const placeholder = `${PLACEHOLDER_BE}${backslashEscapes.length}§`;
+            backslashEscapes.push('$');
+            return placeholder;
+        });
+    }
+    if (inline_math) {
+        // Ranges where a $ is part of a URL or a tag, not of prose
+        const noMath = [];
+        // Bare URLs as the autolink rule below finds them: after a space or at a line start
+        const rangePatterns = [/\]\([^)\n]*\)/g, /(?:^|(?<=\s))https?:\/\/[^\s<]+/gm];
+        if (allow_unsafe_html) rangePatterns.push(/<\/?[A-Za-z][^>\n]*>/g);
+        for (const re of rangePatterns) {
+            let m;
+            while ((m = re.exec(html)) !== null) noMath.push([m.index, m.index + m[0].length]);
+        }
+        // eslint-disable-next-line security/detect-unsafe-regex -- linear: content cannot contain $, so each start scans to the next $ or newline once
+        html = html.replace(/(?<!\$)\$([^\s$](?:[^\n$]*[^\s$])?)\$(?![\d$])/g, (match, tex, offset) => {
+            const end = offset + match.length;
+            if (tex.includes(PLACEHOLDER_IC) || noMath.some(([a, b]) => offset < b && end > a)) return match;
+            const placeholder = `${PLACEHOLDER_MA}${mathSpans.length}§`;
+            mathSpans.push({
+                // An escaped \$ or \` inside the TeX is TeX's own escape: keep it
+                tex: tex.replace(/§BE(\d+)§/g, (_, i) => '\\' + backslashEscapes[i]),
+                src: match
+            });
+            return placeholder;
+        });
+    }
 
     // ────────────────────────────────────────────────────────────────
     //  Phase 1.25 — Backslash Escape Extraction
@@ -921,6 +1114,14 @@ function quikdown(markdown, options = {}) {
     // survive all phases unchanged.  Definition lines are stripped.
 
     const refDefs = new Map();     // id (lowercase) → { url, title }
+    // A reference id is read as written, in its HTML-escaped form: math
+    // in it is its $…$ source and a backslash escape keeps its backslash,
+    // so [text][$x$] and [$x$]: url, or [text][a\*b] and [a\*b]: url, name
+    // the same id. Links are resolved after the text is escaped, so a
+    // definition's id is escaped the same way before it is stored.
+    const refKey = (id) => id
+        .replace(/§MA(\d+)§/g, (_, n) => escapeHtml(mathSpans[n].src))
+        .replace(/§BE(\d+)§/g, (_, n) => '\\' + backslashEscapes[n]);
     const fnDefs = new Map();      // id → text
     const fnOrder = [];            // ordered list of footnote ids as referenced
 
@@ -969,7 +1170,7 @@ function quikdown(markdown, options = {}) {
                 // eslint-disable-next-line security/detect-unsafe-regex -- linear: no nested quantifiers on same path
                 const refMatch = line.match(/^\[([^\]]+)\]:\s+<?([^\s>]+)>?(?:\s+(?:"([^"]*)"|'([^']*)'|\(([^)]*)\)))?\s*$/);
                 if (refMatch) {
-                    const refId = refMatch[1].toLowerCase();
+                    const refId = refKey(escapeText(refMatch[1])).toLowerCase();
                     const url = refMatch[2];
                     const title = refMatch[3] !== undefined ? refMatch[3]
                         : refMatch[4] !== undefined ? refMatch[4]
@@ -986,6 +1187,13 @@ function quikdown(markdown, options = {}) {
 
             kept.push(line);
             i++;
+        }
+        // Definitions usually sit at the end, after a blank line. With them
+        // gone, that blank line would end the last paragraph with a newline
+        // (<p>text\n</p>), which quikdown_bd reads as an intended blank line
+        // before the footnotes section.
+        if (kept.length < lines.length) {
+            while (kept.length && kept[kept.length - 1].trim() === '') kept.pop();
         }
         html = kept.join('\n');
     }
@@ -1040,9 +1248,7 @@ function quikdown(markdown, options = {}) {
 
     // Restore safe HTML tag placeholders after escaping
     if (htmlAllow) {
-        safeTags.forEach((tag, i) => {
-            html = html.replace(`${PLACEHOLDER_HT}${i}§`, () => tag);
-        });
+        html = html.replace(/§HT(\d+)§/g, (_, i) => safeTags[i]);
     }
 
     // ────────────────────────────────────────────────────────────────
@@ -1086,7 +1292,8 @@ function quikdown(markdown, options = {}) {
     // not their internal placeholders (`npm i` → "npm-i", not "ic0")
     const slugText = (t) => t
         .replace(new RegExp(`${PLACEHOLDER_IC}(\\d+)§`, 'g'), (_, i) => inlineCodes[i])
-        .replace(new RegExp(`${PLACEHOLDER_BE}(\\d+)§`, 'g'), (_, i) => backslashEscapes[i]);
+        .replace(new RegExp(`${PLACEHOLDER_BE}(\\d+)§`, 'g'), (_, i) => backslashEscapes[i])
+        .replace(new RegExp(`${PLACEHOLDER_MA}(\\d+)§`, 'g'), (_, i) => mathSpans[i].tex);
     html = scanLineBlocks(html, getAttr, dataQd, heading_ids, headingSlugCounts, escapeHtml, slugText);
 
     // ── Step 3: Lists ──
@@ -1161,7 +1368,8 @@ function quikdown(markdown, options = {}) {
             const rel = isExternal ? ' rel="noopener noreferrer"' : '';
             const titleAttr = def.title ? ` title="${escapeText(def.title)}"` : '';
             /* istanbul ignore next - bd-only branch */
-            const refAttr = bidirectional ? ` data-qd-ref="${escapeHtml(id)}"` : '';
+            // refKey(id) is already escaped for the attribute
+            const refAttr = bidirectional ? ` data-qd-ref="${refKey(id)}"` : '';
             // When sanitizing changed the URL, keep the original for the
             // round trip back to markdown.
             /* istanbul ignore next - bd-only branch */
@@ -1173,13 +1381,13 @@ function quikdown(markdown, options = {}) {
 
         // Full reference: [text][id]  and collapsed: [text][]
         html = html.replace(/\[([^\]]+)\]\[([^\]]*)\]/g, (match, text, id) => {
-            const def = refDefs.get((id === '' ? text : id).toLowerCase());
+            const def = refDefs.get(refKey(id === '' ? text : id).toLowerCase());
             return def ? buildRefAnchor(def, id, text) : match;
         });
 
         // Shortcut reference: [id] (not followed by ( or [, not containing ^)
         html = html.replace(/(?<!\])\[([^\]^[\n]+)\](?!\(|\[)/g, (match, id) => {
-            const def = refDefs.get(id.toLowerCase());
+            const def = refDefs.get(refKey(id).toLowerCase());
             return def ? buildRefAnchor(def, id, id) : match;
         });
     }
@@ -1270,7 +1478,7 @@ function quikdown(markdown, options = {}) {
             .replace(/§P§/g, '</p><p>');
 
         // Restore protected blocks
-        blocks.forEach((b, i) => html = html.replace(`§B${i}§`, () => b));
+        html = html.replace(/§B(\d+)§/g, (_, i) => blocks[i]);
 
         html = '<p>' + html + '</p>';
     } else {
@@ -1354,12 +1562,20 @@ function quikdown(markdown, options = {}) {
     // means wrapping in <pre><code>…</code></pre> (or calling the
     // fence_plugin).  For inline code it means <code>…</code>.
 
-    codeBlocks.forEach((block, i) => {
+    // Every block is rendered, in order, then all placeholders are put in
+    // with one pass: a replace per block would be quadratic. Function
+    // replacements: the HTML may contain "$&", "$$" and similar sequences
+    // that a string replacement would read.
+    const renderedBlocks = codeBlocks.map((block) => {
         let replacement;
 
         if (block.custom && fence_plugin && fence_plugin.render) {
             // Delegate to the user-provided fence plugin.
-            replacement = fence_plugin.render(block.code, block.lang);
+            // A $$ display math block also tells the plugin its source form
+            // The plugin sees the code as written (with § as §)
+            replacement = block.fence === '$$'
+                ? fence_plugin.render(unSect(block.code), unSect(block.lang), { fence: '$$' })
+                : fence_plugin.render(unSect(block.code), unSect(block.lang));
 
             if (replacement === undefined) {
                 // Plugin declined — fall back to default rendering.
@@ -1386,27 +1602,44 @@ function quikdown(markdown, options = {}) {
             replacement = `<pre${getAttr('pre')}${fenceAttr}${langAttr}><code${codeAttr}>${block.code}</code></pre>`;
         }
 
-        const placeholder = `${PLACEHOLDER_CB}${i}§`;
-        // Function replacements: the restored text may contain "$&", "$$" and
-        // similar sequences that a string replacement would interpret.
-        html = html.replace(placeholder, () => replacement);
+        return replacement;
     });
+    html = html.replace(/§CB(\d+)§/g, (_, i) => renderedBlocks[i]);
 
     // Restore inline code spans
-    inlineCodes.forEach((code, i) => {
-        const placeholder = `${PLACEHOLDER_IC}${i}§`;
-        html = html.replace(placeholder, () => `<code${getAttr('code')}${dataQd('`')}>${code}</code>`);
-    });
+    html = html.replace(/§IC(\d+)§/g, (_, i) => `<code${getAttr('code')}${dataQd('`')}>${inlineCodes[i]}</code>`);
+
+    // Restore inline math as \(TeX\), the default inline delimiters of
+    // MathJax and KaTeX auto-render
+    if (mathSpans.length) {
+        // Inside an indented code block the dollars are code: show the source
+        const asSource = (block) => block.replace(/§MA(\d+)§/g, (_, i) => escapeHtml(mathSpans[i].src));
+        html = html.replace(/<pre[^>]*>[\s\S]*?<\/pre>/g, asSource);
+        // In an attribute (image alt text) a span cannot go: keep the source
+        html = html.replace(/<[^>]*§MA\d+§[^>]*>/g, asSource);
+        // One pass for all spans: a replace per span would be quadratic
+        html = html.replace(/§MA(\d+)§/g, (_, i) => {
+            const tex = escapeHtml(mathSpans[i].tex);
+            /* istanbul ignore next - bd-only branch */
+            const source = bidirectional ? ` data-qd-source="${tex}"` : '';
+            return `<span${getAttr('math')}${dataQd('$')}${source}>\\(${tex}\\)</span>`;
+        });
+    }
 
     // Restore backslash escapes
-    backslashEscapes.forEach((char, i) => {
-        html = html.replace(`${PLACEHOLDER_BE}${i}§`, () => char);
-    });
+    // Backslash escapes are taken out before indented code is found, so an
+    // escape inside an indented code block is put back with its backslash:
+    // code shows the characters as written
+    if (backslashEscapes.length) {
+        html = html.replace(/<pre[^>]*>[\s\S]*?<\/pre>/g,
+            block => block.replace(/§BE(\d+)§/g, (_, i) => '\\' + backslashEscapes[i]));
+    }
+    html = html.replace(/§BE(\d+)§/g, (_, i) => backslashEscapes[i]);
 
     // Restore newlines inside indented code blocks
     html = html.split(PLACEHOLDER_NL).join('\n');
 
-    return html.trim();
+    return unSect(html).trim();
 }
 
 // ════════════════════════════════════════════════════════════════════
@@ -1923,11 +2156,121 @@ function escapeMarkdownText(text, escapeTags) {
     return escapeTags ? out.replace(/<(?=[A-Za-z/!?])/g, '\\<') : out;
 }
 
+/**
+ * A fenced block in markdown. "$$" is a display math block (display_math
+ * option): it has no language after the opening marker. A fence of only
+ * whitespace is an indented code block's indent.
+ */
+function fencedBlock(fence, lang, content) {
+    if (fence === '$$') return `$$\n${content}\n$$\n\n`;
+    // An indented code block records its indent ("    " or a tab) as the
+    // fence: indent every line by it, as written
+    if (!fence.trim()) {
+        return content.split('\n').map(line => (line ? fence + line : line)).join('\n') + '\n\n';
+    }
+    return `${fence}${lang}\n${content}\n${fence}\n\n`;
+}
+
+/**
+ * When the document opens with an indented code block: its indent plus
+ * the leading spaces of the code's first line, the whitespace that starts
+ * the markdown. Otherwise ''. Only an element counts as the start; blank
+ * text before it does not.
+ */
+function leadingCodeIndent(container) {
+    let first = container.firstChild;
+    while (first && first.nodeType === 3 && !first.textContent.trim()) first = first.nextSibling;
+    if (!first || first.nodeType !== 1 || first.tagName !== 'PRE') return '';
+    const fence = first.getAttribute('data-qd-fence') || first.getAttribute('data-qd') || '';
+    if (!fence || fence.trim()) return '';
+    // The block as fencedBlock writes it; the trim took its leading whitespace
+    const block = fencedBlock(fence, '', (first.querySelector('code') || first).textContent);
+    return block.match(/^\s*/)[0];
+}
+
+/**
+ * Inline math as the parser reads it (inline_math option). With that
+ * option, a dollar from text is written as a marker character while the
+ * document is walked; once the whole markdown is known, a text dollar
+ * that would read back as a math delimiter is escaped (\$), so text stays
+ * text. Dollars from math spans are real and stay as they are. The marker
+ * is a private-use character that does not occur in the document, so no
+ * character of the user's text is reserved.
+ */
+// eslint-disable-next-line security/detect-unsafe-regex -- linear: content cannot contain $, so each start scans to the next $ or newline once
+const INLINE_MATH = /(?<!\$)\$([^\s$](?:[^\n$]*[^\s$])?)\$(?![\d$])/g;
+
+/**
+ * Lines of `markdown` where quikdown, with display_math, would open a
+ * display math block. Fenced code is set aside first, as the parser does.
+ */
+function displayMathOpeners(lines) {
+    const probe = [];
+    let fence = null;
+    for (const line of lines) {
+        const body = line.slice(quotePrefix(line).len).trim();
+        if (fence) {
+            if (isFenceClose(body, fence.char, fence.len)) fence = null;
+            probe.push('');
+            continue;
+        }
+        const open = fenceOpen(body);
+        if (open) {
+            fence = open;
+            // A fence ends any block that would take it in
+            probe.push('\u0000');
+            continue;
+        }
+        probe.push(line);
+    }
+    const openers = new Set();
+    scanDisplayMath(probe.join('\n'), (tex, i) => {
+        openers.add(i);
+        return '';
+    }, line => line === '\u0000');
+    return openers;
+}
+
+/**
+ * Write the text dollars (marker characters) of one line, escaping those
+ * that would read back as math. `inlineMath` says whether $…$ is math;
+ * `leadingBlock` is true when the line's leading $$ would open a display
+ * block.
+ */
+function escapeTextDollars(line, marker, inlineMath, leadingBlock) {
+    if (!line.includes(marker)) return line;
+    const delimiters = new Set();
+    if (inlineMath) {
+        // Read the line as the parser would, with code spans blanked out
+        const probe = line.split(marker).join('$')
+            .replace(/`[^`\n]+`/g, m => ' '.repeat(m.length));
+        let m;
+        INLINE_MATH.lastIndex = 0;
+        while ((m = INLINE_MATH.exec(probe)) !== null) {
+            delimiters.add(m.index);
+            delimiters.add(m.index + m[0].length - 1);
+        }
+    }
+    const lead = quotePrefix(line).len;
+    let out = '';
+    for (let i = 0; i < line.length; i++) {
+        if (line[i] !== marker) {
+            out += line[i];
+            continue;
+        }
+        // A text dollar next to a math span's $ would turn that span into
+        // a $$ run, which is not math: escape it. A run of text dollars
+        // alone cannot open inline math and is left as it is.
+        const nextToMath = inlineMath && (line[i - 1] === '$' || line[i + 1] === '$');
+        const opensBlock = leadingBlock && (i === lead || i === lead + 1);
+        out += delimiters.has(i) || nextToMath || opensBlock ? '\\$' : '$';
+    }
+    return out;
+}
+
 quikdown_bd.toMarkdown = function(htmlOrElement, options = {}) {
     // Pass the allow_unsafe_html used to render, so text that looks like a
     // tag is written back as \< and stays text (see escapeMarkdownText)
-    const mdText = (text) => escapeMarkdownText(text, !!options.allow_unsafe_html);
-
     // Accept either HTML string or DOM element
     let container;
     if (typeof htmlOrElement === 'string') {
@@ -1939,10 +2282,37 @@ quikdown_bd.toMarkdown = function(htmlOrElement, options = {}) {
     } else {
         return '';
     }
+
+    // With either math option, text dollars are written as a marker (see
+    // escapeTextDollars), one the document does not contain
+    const marker = options.inline_math || options.display_math ? pickMarker(container.innerHTML) : null;
+    const mdText = (text) => {
+        const out = escapeMarkdownText(text, !!options.allow_unsafe_html);
+        return marker ? out.split('$').join(marker) : out;
+    };
+    // Text with text dollars as plain dollars, for comparisons with attributes
+    const plainDollars = (text) => (marker ? text.split(marker).join('$') : text);
     
     // Reference-link definitions seen while walking, keyed by lowercased id.
     // They are written back at the end of the document.
     const refDefs = new Map();
+
+    // The markdown of an inline math span, or null for any other node
+    function mathSource(node) {
+        if (node.tagName !== 'SPAN' || node.getAttribute('data-qd') !== '$') return null;
+        const tex = node.getAttribute('data-qd-source');
+        return '$' + (tex !== null ? tex : node.textContent.replace(/^\\\(|\\\)$/g, '')) + '$';
+    }
+
+    // Plain text of an element (table cells, footnotes), keeping inline math
+    function plainText(el) {
+        let text = '';
+        for (const child of el.childNodes) {
+            if (child.nodeType === Node.TEXT_NODE) text += mdText(child.textContent);
+            else if (child.nodeType === Node.ELEMENT_NODE) text += mathSource(child) ?? plainText(child);
+        }
+        return text;
+    }
 
     // Walk the DOM tree and reconstruct markdown
     function walkNode(node, parentContext = {}) {
@@ -2012,9 +2382,10 @@ quikdown_bd.toMarkdown = function(htmlOrElement, options = {}) {
                     try {
                         const result = options.fence_plugin.reverse(node);
                         if (result && result.content) {
-                            const fenceMarker = result.fence || fence;
+                            // A $$ math block stays $$ whatever the plugin says
+                            const fenceMarker = fence === '$$' ? fence : result.fence || fence;
                             const langStr = result.lang || lang;
-                            return `${fenceMarker}${langStr}\n${result.content}\n${fenceMarker}\n\n`;
+                            return fencedBlock(fenceMarker, langStr, result.content);
                         }
                     } catch (err) {
                         console.warn('Fence reverse handler error:', err);
@@ -2025,13 +2396,13 @@ quikdown_bd.toMarkdown = function(htmlOrElement, options = {}) {
                 // Fallback: use data-qd-source if available
                 const source = node.getAttribute('data-qd-source');
                 if (source) {
-                    return `${fence}${lang}\n${source}\n${fence}\n\n`;
+                    return fencedBlock(fence, lang, source);
                 }
                 
                 // Final fallback: extract text content
                 const codeEl = node.querySelector('code');
                 const codeContent = codeEl ? codeEl.textContent : childContent;
-                return `${fence}${lang}\n${codeContent.trimEnd()}\n${fence}\n\n`;
+                return fencedBlock(fence, lang, codeContent.trimEnd());
                 
             case 'blockquote':
                 const quoteMarker = dataQd || '>';
@@ -2056,7 +2427,7 @@ quikdown_bd.toMarkdown = function(htmlOrElement, options = {}) {
                 const refId = node.getAttribute('data-qd-ref');
                 if (refId !== null) {
                     const linkText = childContent.trim() || node.getAttribute('data-qd-text') || '';
-                    const defId = refId === '' ? linkText : refId;
+                    const defId = refId === '' ? plainDollars(linkText) : refId;
                     if (!refDefs.has(defId.toLowerCase())) {
                         refDefs.set(defId.toLowerCase(), {
                             id: defId,
@@ -2068,7 +2439,7 @@ quikdown_bd.toMarkdown = function(htmlOrElement, options = {}) {
                         // Collapsed reference: [text][]
                         return `[${linkText}][]`;
                     }
-                    if (refId.toLowerCase() === linkText.toLowerCase()) {
+                    if (refId.toLowerCase() === plainDollars(linkText).toLowerCase()) {
                         // Shortcut reference: [id]
                         return `[${refId}]`;
                     }
@@ -2077,7 +2448,7 @@ quikdown_bd.toMarkdown = function(htmlOrElement, options = {}) {
                 }
                 const linkText = childContent.trim() || node.getAttribute('data-qd-text') || '';
                 // Check for autolinks
-                if (linkText === href && !dataQd) {
+                if (plainDollars(linkText) === href && !dataQd) {
                     return `<${href}>`;
                 }
                 return `[${linkText}](${href})`;
@@ -2112,7 +2483,7 @@ quikdown_bd.toMarkdown = function(htmlOrElement, options = {}) {
                                     if (child.tagName === 'A' && (child.getAttribute('href') || '').startsWith('#fnref-')) {
                                         continue; // skip backref
                                     }
-                                    text += mdText(child.textContent);
+                                    text += mathSource(child) ?? plainText(child);
                                 }
                             }
                             fnDefs += `[^${fnId}]: ${text.trim()}\n`;
@@ -2180,9 +2551,9 @@ quikdown_bd.toMarkdown = function(htmlOrElement, options = {}) {
                     try {
                         const result = options.fence_plugin.reverse(node);
                         if (result && result.content) {
-                            const fenceMarker = result.fence || divFence || '```';
+                            const fenceMarker = divFence === '$$' ? divFence : result.fence || divFence || '```';
                             const langStr = result.lang || divLang;
-                            return `${fenceMarker}${langStr}\n${result.content}\n${fenceMarker}\n\n`;
+                            return fencedBlock(fenceMarker, langStr, result.content);
                         }
                     } catch (err) {
                         console.warn('Fence reverse handler error:', err);
@@ -2193,7 +2564,7 @@ quikdown_bd.toMarkdown = function(htmlOrElement, options = {}) {
                 // Fallback: use data-qd-source if available
                 const divSource = node.getAttribute('data-qd-source');
                 if (divSource && divFence) {
-                    return `${divFence}${divLang || ''}\n${divSource}\n${divFence}\n\n`;
+                    return fencedBlock(divFence, divLang || '', divSource);
                 }
                 
                 // Check if it's a mermaid container
@@ -2244,8 +2615,8 @@ quikdown_bd.toMarkdown = function(htmlOrElement, options = {}) {
                 return childContent;
             
             case 'span':
-                // Pass through container elements
-                return childContent;
+                // Inline math (math option), else pass through container elements
+                return mathSource(node) ?? childContent;
                 
             default:
                 return childContent;
@@ -2323,7 +2694,7 @@ quikdown_bd.toMarkdown = function(htmlOrElement, options = {}) {
             if (headerRow) {
                 const headers = [];
                 for (const th of headerRow.querySelectorAll('th')) {
-                    headers.push(mdText(th.textContent.trim()));
+                    headers.push(plainText(th).trim());
                 }
                 result += '| ' + headers.join(' | ') + ' |\n';
                 
@@ -2344,7 +2715,7 @@ quikdown_bd.toMarkdown = function(htmlOrElement, options = {}) {
             for (const row of tbody.querySelectorAll('tr')) {
                 const cells = [];
                 for (const td of row.querySelectorAll('td')) {
-                    cells.push(mdText(td.textContent.trim()));
+                    cells.push(plainText(td).trim());
                 }
                 if (cells.length > 0) {
                     result += '| ' + cells.join(' | ') + ' |\n';
@@ -2361,6 +2732,17 @@ quikdown_bd.toMarkdown = function(htmlOrElement, options = {}) {
     // Clean up
     markdown = markdown.replace(/\n{3,}/g, '\n\n'); // Remove excessive newlines
     markdown = markdown.trim();
+    // A document that opens with an indented code block gets back the
+    // start of its first line (the block indent and the code's own leading
+    // spaces), which the trim above took away
+    markdown = leadingCodeIndent(container) + markdown;
+    if (marker) {
+        const lines = markdown.split('\n');
+        const openers = options.display_math
+            ? displayMathOpeners(lines.map(line => line.split(marker).join('$')))
+            : new Set();
+        markdown = lines.map((line, i) => escapeTextDollars(line, marker, !!options.inline_math, openers.has(i))).join('\n');
+    }
 
     // Write the reference-link definitions back, after the content
     if (refDefs.size > 0) {

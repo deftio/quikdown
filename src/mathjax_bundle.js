@@ -18,3 +18,9 @@ import './mathjax_config.js';
 
 // 2. Import the pre-built tex-svg component (side-effect: initializes MathJax)
 import 'mathjax-full/es5/tex-svg.js';
+
+// 3. The ui/safe extension: TeX can only make http(s) links
+// (\href) and safe classes, ids and styles. Bundled, not named in the
+// loader list, which would fetch it. It registers before MathJax's
+// asynchronous startup creates the document.
+import 'mathjax-full/es5/ui/safe.js';

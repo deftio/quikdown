@@ -1,5 +1,63 @@
 # Release Notes
 
+## v1.3.8
+
+Three additions from host apps that embed the editor. Everything new is opt-in. No existing option, function or method changes. A few fixes change output for documents that were rendered wrongly before: the stray line before footnotes and the indented code fixes, described below.
+
+### Parser: dollar math ([#61](https://github.com/deftio/quikdown/issues/61))
+Two new options, both off by default, for `quikdown`, `quikdown_bd`, `quikdown_ast`, `quikdown_json`, `quikdown_yaml` and `quikdown_ast_html`. With both off, math changes nothing in the output; the two fixes below still apply.
+- **`inline_math`** - `$TeX$` becomes `<span class="quikdown-math">\(TeX\)</span>`, which MathJax and KaTeX auto-render pick up with their default settings. The TeX is protected like a code span, so `$a_1 * b_2$` no longer picks up emphasis.
+- **`display_math`** - `$$` on its own line, the TeX, then `$$` (or `$$TeX$$` alone on a line) renders as a fenced block with language `math`, keeping its line breaks. `fence_plugin.render` receives it as `render(tex, 'math', { fence: '$$' })`; the third argument is new and optional. A block cannot take in a code fence, and an empty or unclosed block stays text. A block inside a blockquote works when every line carries the quote's `>` markers (`>` and `> ` are the same); inside a list item it stays text in this version.
+- **Prices and double dollars** - the opening `$` is not followed by whitespace, the closing `$` is not preceded by whitespace or followed by a digit, and `\$` is a literal dollar (with either option on). "It costs $5 and $10" stays text. A run of two or more dollars never opens or closes inline math, so `$$…$$` inside a sentence stays text.
+- **Where math is not looked for** - code spans, code fences, indented code, link destinations and titles, bare URLs, image alt text and, with HTML allowed, HTML tags. A reference id is read as written: `[text][$x$]` finds the definition `[$x$]: url`, and `[text][$\$x$]` finds `[$\$x$]: url`.
+- **Round-trip** - `quikdown_bd.toMarkdown()` writes `$…$` and `$$` blocks back, including inside table cells, footnotes and blockquotes. Pass the same `inline_math` and `display_math` to it. A text dollar that would read back as a delimiter is then escaped (`\$`), so `\$**bold**\$` stays text after any number of preview edits; prices, mid-sentence `$$`, and a `$$` line that would not open a block are written as they are. With `display_math` alone, only a text `$$` that would open a block is escaped.
+- **AST** - inline math is a `math_inline` node; a `$$` block is a `code_block` with `lang: 'math'` and `fence: '$$'`. `quikdown_ast` follows the same rules as the parser, including emphasis around math (`*$a*b$*` is one equation inside emphasis).
+
+### Parser: reference ids with escapes or HTML characters
+- With `reference_links`, an id holding a backslash escape or one of `&`, `<`, `"` never matched its definition: `[text][a\*b]` with `[a\*b]: url` stayed text. Ids now match as written, and `quikdown_bd.toMarkdown()` writes them back as written.
+
+### Parser and round-trip: indented code
+Two fixes for indented code blocks, both present in v1.3.7.
+- **Backslashes** - an escape such as `\*` inside an indented code block lost its backslash: `printf '\*'` showed as `printf '*'`. Code now shows the characters as written, with math on or off. Fenced code and code spans were not affected.
+- **Round-trip** - `quikdown_bd.toMarkdown()` wrote an indented code block as a line of spaces followed by the code unindented, so it came back as a paragraph. It is now written indented, including when the block opens the document. A tab indent comes back as four spaces.
+
+### Parser: speed with many code blocks, and § in text
+- **Linear restore** - code blocks, inline code, backslash escapes, safe HTML tags and protected blocks were each put back with a separate replace over the whole output, so the time grew with the square of their number. 20,000 fences took about 1.5 s; they now take about 25 ms. Inline code and backslash escapes improved the same way. Fence plugins are still called once per block, in document order.
+- **§ in text** - text that looked like an internal placeholder, such as `§CB0§`, moved a code block to that spot. Any `§` in the input now stays text, and fence plugins receive `§` in code as written.
+
+### Round-trip: no stray line before footnotes
+- With `footnotes` or `reference_links` on, the definition lines are removed from the text, but the blank line before them stayed and ended the last paragraph with a newline (`<p>text\n</p>`). `quikdown_bd.toMarkdown()` read that as an intended blank line and wrote a line holding a single space before the footnote definitions, so every preview edit added it. Blank lines left at the end of the document by removed definitions are now dropped. The rendered page does not change; the HTML loses one newline inside the last `<p>`.
+
+### Editor: math, and setters for rendering options ([#60](https://github.com/deftio/quikdown/issues/60), [#61](https://github.com/deftio/quikdown/issues/61))
+- **`inline_math` and `display_math` options** - render dollar math in the preview, typeset with MathJax. A math span is one unit in the preview (it cannot be edited from inside), and is copied as `$TeX$` text by `copyRendered()`. A `$$` block keeps its line breaks for MathJax, so a `%` comment ends at its line; a ` ```math ` fence is still joined into one line, as before.
+- **MathJax policy** - MathJax now runs with its `ui/safe` extension in both builds: `\href` only makes `http` and `https` links, and TeX cannot set unsafe classes, ids or styles. The allowed protocols are set in full, since MathJax's default list also allows `file:`. The regular editor adds `ui/safe` to the CDN loader list; the standalone bundle has it built in. A MathJax already on the page is used with the host's own configuration. With `allowExternalFetch: false` the regular editor no longer fetches MathJax from the CDN for any math, ` ```math ` fences included; it uses a MathJax already on the page. The default, `allowExternalFetch: true`, is unchanged.
+- **`setFootnotes()` / `getFootnotes()`, `setReferenceLinks()` / `getReferenceLinks()`, `setInlineMath()` / `getInlineMath()`, `setDisplayMath()` / `getDisplayMath()`** - turn an option on or off at runtime. An edit still waiting on the debounce timer is applied first, under the settings it was made with; then the option changes and the preview is rendered again. The undo history and `onChange` are not touched by the change itself, since the markdown has not changed. A host no longer has to destroy and rebuild the editor to offer these as a View menu toggle. Typed in `quikdown_edit.d.ts`.
+- `setLazyLinefeeds()` and `setAllowUnsafeHTML()` are unchanged and still call `onChange`.
+
+### Editor: offline basemap under map tiles ([#59](https://github.com/deftio/quikdown/issues/59))
+- With `allowExternalFetch: true`, a `geojson` map in the standalone editor drew only OpenStreetMap tiles, so offline it showed the data on a plain grey background. The bundled Natural Earth basemap is now drawn under the tiles, in its own pane below them. Online the tiles cover it; when tiles fail to load, the coastlines and borders show through on the offline map's sea colour. Failed tiles are drawn as a transparent pixel instead of a broken image.
+- The map does not wait for the basemap: tiles and the data show at once, and the basemap is added when its files have loaded, without moving the view. If the map was replaced in the meantime, the basemap is not added. If the basemap fails to load, the map keeps working with tiles only.
+- `copyRendered()` draws the basemap first, then the tiles, then the data, so a copied map matches the screen.
+- With `allowExternalFetch: false` the map is the same as before.
+
+### MCP server
+- The `markdown_to_html` tool schema lists `inline_math` and `display_math`. The tool already passed its options to the parser, so this only tells clients that the options exist.
+
+### Docs and sizes
+- Dollar math, the new editor setters and the fence plugin's optional third argument are covered in `README.md`, `agents.md`, `llms.txt`, the API reference, the editor, AST, bidirectional, architecture, security, plugin, fence, MCP and standalone docs, and on the landing page.
+- Size tables give the gzipped size next to the minified one, since most CDNs and servers send the bundles gzipped: the README, `agents.md`, `llms.txt`, the docs, and the landing and examples pages. The site figures come from the build (`{{SIZE_CORE_GZ}}` and friends in `tools/buildSite.js`, level 9 like the downloads page). `npm run sizes` prints a Gzipped column and now covers the AST, JSON, YAML and AST → HTML bundles. The README has a gzipped size badge next to the minified one.
+- Stale figures were corrected along the way: `llms.txt` and `agents.md` still gave the 1.3.2-era sizes (17.7 KB parser, 128 KB editor), and `llms.txt` said version 1.3.2. `npm run updateVersion` now keeps the version line in `llms.txt` in step with `package.json`.
+- **Standalone downloads** - `npm run build:standalone` (and so `build:all`) now ends with `buildSite`. Before, a standalone build after the site build left the standalone `.gz` files, sizes and SRI hashes in `pages/downloads.json` describing the previous bundle. The release workflows no longer gzip the standalone bundles a second time, so the published `.gz` files are the ones the manifest describes. `tools/checkStandalone.cjs` (part of `verify:release` and CI) now checks every manifest entry: size, SHA-384 hash, and that each `.gz` decompresses to its file.
+
+### Known limits
+- In the standalone editor, TeX commands from MathJax extensions that are not bundled (`\href`, `\class` and the rest of the `html` extension, for example) cannot load offline and show as errors. This was already the case for ` ```math ` fences.
+
+### Checks
+- New tests: `tests/quikdown_math.test.js` (the four flag combinations, link and URL protection, indented code, blockquotes, escapes across round-trips, parser and AST agreement, long dollar runs, and every AST bundle), `tests/quikdown_edit_option_setters.test.js` (setters, flush ordering, editor math, MathJax fetch policy), map tests in `tests/quikdown_edit_renderers.test.js` (map starts before a slow basemap, view kept, replaced map) and `tests/quikdown_edit_copy_coverage.test.js` (mixed tile success and failure), and Playwright tests in `tests/quikdown-standalone.spec.js` (tiles blocked, tiles off, slow basemap, deterministic mixed tiles, `ui/safe` and inline-only math offline, math round-trip).
+
+### Credits
+- Implementation and tests for #59, #60 and #61 by Claude Code (Anthropic).
+
 ## v1.3.7
 
 A follow-up to v1.3.6. No changes to the parser, `quikdown_bd` or the editor API. Checking v1.3.6 after it was published turned up three things worth fixing straight away:

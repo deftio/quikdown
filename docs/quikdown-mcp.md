@@ -254,6 +254,8 @@ Convert markdown to HTML using the quikdown parser.
 | `options.allow_unsafe_html` | boolean | no | Skip HTML escaping (default: false) |
 | `options.reference_links` | boolean | no | Enable reference-style links `[text][id]` (default: false) |
 | `options.footnotes` | boolean | no | Enable footnotes `[^id]` (default: false) |
+| `options.inline_math` | boolean | no | Inline `$TeX$` math as `<span class="quikdown-math">\(TeX\)</span>`; prices such as "$5 and $10" stay text (default: false, v1.3.8+) |
+| `options.display_math` | boolean | no | `$$` display math blocks as a code block with language `math` (default: false, v1.3.8+) |
 
 **Example:**
 

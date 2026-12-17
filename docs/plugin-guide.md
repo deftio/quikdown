@@ -173,6 +173,16 @@ const mathPlugin = {
 };
 ```
 
+With `display_math: true` (v1.3.8+), a `$$` block reaches the same plugin as `render(tex, 'math', { fence: '$$' })`, so the plugin above renders both ` ```math ` fences and `$$` blocks. The third argument is only passed for `$$` blocks; use it if the two forms should look different.
+
+Inline math (`inline_math: true`) is not a fence: it becomes `<span class="quikdown-math">\(TeX\)</span>`. KaTeX's auto-render extension can typeset them. Give it only the `\(…\)` delimiters: its defaults include `$$`, which would typeset a `$$` that quikdown left as text.
+
+```javascript
+const html = quikdown(md, { inline_math: true, display_math: true, fence_plugin: mathPlugin });
+preview.innerHTML = html;
+renderMathInElement(preview, { delimiters: [{ left: '\\(', right: '\\)', display: false }] });
+```
+
 ### Custom Components
 
 ```javascript

@@ -59,11 +59,11 @@
           Zero-dependency markdown-to-HTML and HTML-to-markdown with live editing support. quikdown_edit is a full split-view editor with fence plugins for code highlighting, Mermaid diagrams, MathJax, SVG, CSV, GeoJSON maps, STL 3D models, ABC music notation, and Vega/Vega-Lite charts.
         </p>
         <div class="qd-hero-meta">
-          <span><strong>{{SIZE_CORE}} KB</strong> parser</span>
+          <span><strong>{{SIZE_CORE}} KB</strong> parser ({{SIZE_CORE_GZ}} KB gzipped)</span>
           <span class="qd-hero-meta-dot">•</span>
-          <span><strong>{{SIZE_BD}} KB</strong> bidirectional</span>
+          <span><strong>{{SIZE_BD}} KB</strong> bidirectional ({{SIZE_BD_GZ}} KB gzipped)</span>
           <span class="qd-hero-meta-dot">•</span>
-          <span><strong>{{SIZE_EDIT}} KB</strong> editor</span>
+          <span><strong>{{SIZE_EDIT}} KB</strong> editor ({{SIZE_EDIT_GZ}} KB gzipped)</span>
           <span class="qd-hero-meta-dot">•</span>
           <span><strong>BSD-2</strong> · parser &amp; bd have <strong>zero deps</strong></span>
         </div>
@@ -147,7 +147,7 @@
         <p style="color: #4b5563; margin: 0 0 1.5rem 0;">Three core tiers, each a superset of the previous — plus AST, MCP, and standalone modules. Install just what your app needs.</p>
         <div class="qd-grid qd-grid-3">
           <div class="qd-card">
-            <h3>quikdown <span class="qd-card-size">{{SIZE_CORE}} KB</span></h3>
+            <h3>quikdown <span class="qd-card-size">{{SIZE_CORE}} KB · {{SIZE_CORE_GZ}} KB gzipped</span></h3>
             <p class="qd-card-desc">
               Markdown → HTML parser. XSS-safe by default. Fence callbacks for
               custom rendering. Themed CSS or inline styles. Use it when you
@@ -163,7 +163,7 @@ document.body.innerHTML = html;</code></pre>
           </div>
 
           <div class="qd-card">
-            <h3>quikdown_bd <span class="qd-card-size">{{SIZE_BD}} KB</span></h3>
+            <h3>quikdown_bd <span class="qd-card-size">{{SIZE_BD}} KB · {{SIZE_BD_GZ}} KB gzipped</span></h3>
             <p class="qd-card-desc">
               Everything in <code>quikdown</code>, plus HTML → Markdown
               round-trip. Use this when users edit a rendered preview and you
@@ -180,7 +180,7 @@ const md = quikdown_bd.toMarkdown(
           </div>
 
           <div class="qd-card">
-            <h3>quikdown_edit <span class="qd-card-size">{{SIZE_EDIT}} KB</span></h3>
+            <h3>quikdown_edit <span class="qd-card-size">{{SIZE_EDIT}} KB · {{SIZE_EDIT_GZ}} KB gzipped</span></h3>
             <p class="qd-card-desc">
               A complete markdown editor in one <code>&lt;div&gt;</code>. Live
               preview, bidirectional editing, fence plugins, toolbar, themes,
@@ -253,6 +253,7 @@ new QuikdownEditor('#editor', {
             <ul>
               <li>Markdown → HTML in one function call</li>
               <li>HTML → Markdown round-trip (bidirectional)</li>
+              <li>Opt-in heading ids, reference links, footnotes, and <code>$…$</code> / <code>$$</code> math</li>
               <li>Drop-in editor with source, split, and preview modes</li>
               <li>Headless mode — bring your own UI</li>
               <li>Undo / redo with configurable history</li>
@@ -266,7 +267,7 @@ new QuikdownEditor('#editor', {
             <ul>
               <li>Syntax-highlighted code blocks (highlight.js)</li>
               <li>Mermaid diagrams</li>
-              <li>MathJax / LaTeX equations</li>
+              <li>MathJax / LaTeX equations, from <code>```math</code> fences or <code>$$</code> blocks</li>
               <li>Inline SVG rendering</li>
               <li>CSV, TSV, and PSV → HTML tables</li>
               <li>GeoJSON → interactive Leaflet maps</li>

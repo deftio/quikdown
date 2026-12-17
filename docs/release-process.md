@@ -59,11 +59,13 @@ git pull
 git checkout -b feature/your-change-name
 ```
 
-### 2. Make changes, bump version
+### 2. Bump the version, then make changes
+
+Bump first, on the new branch, before any other change. Builds, badges, site pages and CI checks all read the version, so work done on the old number collides with the published release.
 
 ```bash
-# Make your changes, then bump the version
 npm version patch --no-git-tag-version   # or minor / major
+npm run updateVersion
 
 # Day-to-day dev (no standalone build)
 npm run build
@@ -114,7 +116,7 @@ After merge to main, CI automatically:
 1. Runs the **`build`** job again on the push to main
 2. If the tag `vX.Y.Z` does not exist yet, triggers **`publish.yml`** with that tag and the merge commit
 3. **Publish job** runs `npm ci`, **`build:all`**, `npm publish --provenance`, then creates and pushes the tag
-4. **Release job** rebuilds, builds the air-gap zip, gzips the standalone bundles, and creates the **GitHub Release** with the core and standalone `.min.js` bundles, the `.gz` files, **`quikdown-airgap-vX.Y.Z.zip`**, the `.d.ts` type definitions, the MCP module, and the CSS themes
+4. **Release job** rebuilds (the build writes the `.gz` files with `pages/downloads.json`), builds the air-gap zip, and creates the **GitHub Release** with the core and standalone `.min.js` bundles, the `.gz` files, **`quikdown-airgap-vX.Y.Z.zip`**, the `.d.ts` type definitions, the MCP module, and the CSS themes
 
 ### 7. Verify
 
@@ -170,11 +172,11 @@ git commit --no-verify -m "wip: temporary"
 
 ### Standalone (offline) editor
 
-The **`quikdown_edit_standalone`** bundle (~10.7 MB / ~3.0 MB gzipped) ships on every release for air-gapped deployments. It is **not** part of the normal debug cycle.
+The **`quikdown_edit_standalone`** bundle (~10.2 MB minified / ~2.9 MB gzipped) ships on every release for air-gapped deployments. It is **not** part of the normal debug cycle.
 
 | Check | Command |
 |-------|---------|
-| Build | `npm run build:standalone` or `npm run build:all` |
+| Build | `npm run build:standalone` or `npm run build:all` (both end with `buildSite`, which writes the `.gz` files and `pages/downloads.json`) |
 | Verify (size, self-contained, npm pack) | `npm run verify:release` |
 | Browser smoke | `npm run test:standalone:e2e` |
 | Air-gap zip | `npm run build:airgap` |

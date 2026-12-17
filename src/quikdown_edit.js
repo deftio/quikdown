@@ -97,6 +97,8 @@ const DEFAULT_OPTIONS = {
     allowExternalFetch: true, // Allow fence renderers to fetch external resources (CDN, tiles, etc.)
     reference_links: false,   // Enable reference-style links [text][id]
     footnotes: false,         // Enable footnotes [^id]
+    inline_math: false,       // Enable $…$ inline math
+    display_math: false,      // Enable $$…$$ display math blocks
     lineNumbers: false,       // Show line numbers beside the source pane
     shortcuts: true,          // Keyboard shortcuts (mode, undo/redo, bold, italic, list indent)
     mount: 'replace',         // 'replace' — take over the container; 'append' — add the editor as a child
@@ -113,12 +115,17 @@ const DEFAULT_OPTIONS = {
 // object must be removed again: it would otherwise look like a loaded library
 // and no later render would retry.
 let pendingMathJaxConfig = null;
+
+/** Inline math spans in quikdown_bd output (inline_math option): data-qd is "$". */
+const INLINE_MATH = 'span[data-qd="$"]';
 const MATHJAX_RETRY_MS = 5000;
 
 function configureMathJax() {
     if (!window.MathJax) {
         pendingMathJaxConfig = window.MathJax = {
-            loader: { load: ['input/tex', 'output/svg'] },
+            // ui/safe filters what TeX can produce: only http(s) links
+            // from \href, and only safe classes, ids and styles
+            loader: { load: ['input/tex', 'output/svg', 'ui/safe'] },
             tex: {
                 packages: { '[+]': ['ams'] },
                 inlineMath: [['$', '$'], ['\\(', '\\)']],
@@ -129,7 +136,13 @@ function configureMathJax() {
             options: {
                 renderActions: { addMenu: [] },
                 ignoreHtmlClass: 'tex2jax_ignore',
-                processHtmlClass: 'tex2jax_process'
+                processHtmlClass: 'tex2jax_process',
+                // ui/safe: links TeX makes (\href) may only be http(s).
+                // MathJax's default list also allows file:, so it is set
+                // in full here.
+                safeOptions: {
+                    safeProtocols: { http: true, https: true, file: false, javascript: false, data: false }
+                }
             },
             svg: {
                 fontCache: 'none'  // self-contained SVGs (required for copy-rendered)
@@ -649,13 +662,15 @@ class QuikdownEditor {
                 display: inline;
             }
             .qde-preview .leaflet-container { box-sizing: border-box; }
-            .qde-preview .leaflet-container.qde-offline-map {
+            .qde-preview .leaflet-container.qde-offline-map,
+            .qde-preview .leaflet-container.qde-basemap-under-tiles {
                 background: #b8d4f0;
             }
             .qde-preview .leaflet-container.qde-offline-map path {
                 shape-rendering: geometricPrecision;
             }
-            .qde-dark .qde-preview .leaflet-container.qde-offline-map {
+            .qde-dark .qde-preview .leaflet-container.qde-offline-map,
+            .qde-dark .qde-preview .leaflet-container.qde-basemap-under-tiles {
                 background: #1a3048;
             }
 
@@ -1269,7 +1284,9 @@ class QuikdownEditor {
             inline_styles: this.options.inline_styles,
             allow_unsafe_html: allowHtml,
             reference_links: this.options.reference_links,
-            footnotes: this.options.footnotes
+            footnotes: this.options.footnotes,
+            inline_math: this.options.inline_math,
+            display_math: this.options.display_math
         });
     }
 
@@ -1283,6 +1300,16 @@ class QuikdownEditor {
         } else {
             this.previewPanel.innerHTML = this._html;
             this._resolveImages();
+            // Typeset inline math is one unit, like a rendered fence:
+            // the caret must not land inside MathJax's output
+            const inlineMath = this.previewPanel.querySelectorAll(INLINE_MATH);
+            inlineMath.forEach(el => {
+                el.contentEditable = 'false';
+            });
+            // Load MathJax for inline math as renderMath does for math fences
+            if (inlineMath.length && (!window.MathJax || !window.MathJax.typesetPromise)) {
+                this.ensureMathJaxLoaded();
+            }
 
             // Process all math elements with MathJax if loaded (like squibview)
             this._typesetMath(this.previewPanel);
@@ -1375,7 +1402,9 @@ class QuikdownEditor {
         this._html = this.previewPanel.innerHTML;
         const newMarkdown = quikdown_bd.toMarkdown(clonedPanel, {
             fence_plugin: this.createFencePlugin(),
-            allow_unsafe_html: this._parserHtmlOption()
+            allow_unsafe_html: this._parserHtmlOption(),
+            inline_math: this.options.inline_math,
+            display_math: this.options.display_math
         });
 
         // Push previous state to undo stack (now that we know the new markdown)
@@ -1400,8 +1429,10 @@ class QuikdownEditor {
     preprocessSpecialElements(panel) {
         if (!panel) return;
         
-        // Restore non-editable complex fences from their data attributes
-        const complexFences = panel.querySelectorAll('[contenteditable="false"][data-qd-source]');
+        // Restore non-editable complex fences from their data attributes.
+        // Inline math spans also carry data-qd-source; quikdown_bd writes
+        // them back as $…$ itself.
+        const complexFences = panel.querySelectorAll(`[contenteditable="false"][data-qd-source]:not(${INLINE_MATH})`);
         complexFences.forEach(element => {
             const source = element.getAttribute('data-qd-source');
             const fence = element.getAttribute('data-qd-fence') || '```';
@@ -1499,7 +1530,7 @@ class QuikdownEditor {
         // the preview: in bidirectional mode quikdown core puts it in
         // data-qd-lang on the first tag of whatever HTML is returned here, so
         // editing in the preview pane writes the fence line back unchanged.
-        const render = (code, info) => {
+        const render = (code, info, meta) => {
             info = info || '';
             const lang = this._fenceLang(info);
 
@@ -1534,7 +1565,7 @@ class QuikdownEditor {
                     case 'math':
                     case 'tex':
                     case 'latex':
-                        return this.renderMath(code, lang);
+                        return this.renderMath(code, lang, meta);
                         
                     case 'csv':
                     case 'psv':
@@ -1726,7 +1757,7 @@ class QuikdownEditor {
     /**
      * Render math with MathJax (SVG output for better copy support)
      */
-    renderMath(code, _lang) {
+    renderMath(code, _lang, meta) {
         const id = `math-${Math.random().toString(36).substring(2, 15)}`;
         
         // Create container exactly like squibview
@@ -1736,9 +1767,14 @@ class QuikdownEditor {
         container.contentEditable = 'false';
         container.setAttribute('data-source-type', 'math');
         
-        // Format content for MathJax (display mode with $$) - exactly like squibview
-        const singleLineContent = code.replace(/\r?\n/g, ' ').replace(/\s+/g, ' ').trim();
-        container.textContent = `$$${singleLineContent}$$`;
+        // Format content for MathJax (display mode with $$). A math fence is
+        // collapsed to one line, as it always was. A $$ block keeps its line
+        // breaks, since a TeX % comment ends at the line break; blank lines
+        // are dropped, as TeX does not allow them in math.
+        const content = meta && meta.fence === '$$'
+            ? code.split(/\r?\n/).filter(line => line.trim()).join('\n')
+            : code.replace(/\r?\n/g, ' ').replace(/\s+/g, ' ').trim();
+        container.textContent = `$$${content}$$`;
         
         // Add centering style
         container.style.textAlign = 'center';
@@ -1760,7 +1796,7 @@ class QuikdownEditor {
      * not yet complete, so typesetPromise is not available immediately.
      */
     _typesetMath(root) {
-        const mathElements = (root || this.previewPanel || document).querySelectorAll('.math-display');
+        const mathElements = (root || this.previewPanel || document).querySelectorAll(`.math-display, ${INLINE_MATH}`);
         if (mathElements.length === 0) return;
         const elements = Array.from(mathElements);
 
@@ -1800,6 +1836,9 @@ class QuikdownEditor {
      * Ensures MathJax is loaded (but doesn't process elements)
      */
     ensureMathJaxLoaded() {
+        // With allowExternalFetch off only a MathJax already on the page
+        // (the standalone bundle's, or the host's) is used
+        if (!this.options.allowExternalFetch) return;
         if (typeof window.MathJax === 'undefined' && !window.mathJaxLoading) {
             // After a failed load, wait before trying again so an offline
             // page does not request the script on every render.
@@ -1974,10 +2013,25 @@ class QuikdownEditor {
                 // Store back-reference for capture (per Gem's guide)
                 container._map = map; // Avoid window pollution
 
-                // Add basemap — vector (offline) or OSM tiles (online)
+                // Add basemap. The offline vector basemap is drawn whenever it
+                // is available. With allowExternalFetch the OSM tiles go on
+                // top of it: online they cover it, offline (tile errors) the
+                // country outlines show through.
                 let tileLayer = null;
                 const isDark = this.container.classList.contains('qde-dark');
-                if (!this.options.allowExternalFetch && window._qde_worldGeoJSON) {
+                const addBasemap = () => {
+                    // Under tiles, the basemap needs its own pane below the
+                    // tile pane (z-index 200); vector layers otherwise draw in
+                    // the overlay pane, above the tiles.
+                    let basemapPane = {};
+                    if (!offlineVector) {
+                        // The offline map's sea colour, seen where tiles fail
+                        map.getContainer().classList.add('qde-basemap-under-tiles');
+                        const pane = map.createPane('qde-basemap');
+                        pane.style.zIndex = '150';
+                        pane.style.pointerEvents = 'none';
+                        basemapPane = { pane: 'qde-basemap', renderer: L.svg({ pane: 'qde-basemap' }) };
+                    }
                     const basemapStyle = (zoom) => ({
                         weight: zoom < 4 ? 0.45 : zoom < 6 ? 0.75 : (isDark ? 1 : 1.1),
                         color: isDark ? '#b8b8b8' : '#1a1a1a',
@@ -1993,6 +2047,7 @@ class QuikdownEditor {
 
                     // Country fills — SVG renderer (canvas tiles clip large polygons at low zoom)
                     const countriesLayer = L.geoJSON(window._qde_worldGeoJSON, {
+                        ...basemapPane,
                         smoothFactor: 1.5,
                         style: () => basemapStyle(map.getZoom()),
                         interactive: false
@@ -2002,6 +2057,7 @@ class QuikdownEditor {
                     let admin1Layer = null;
                     if (window._qde_admin1GeoJSON) {
                         admin1Layer = L.geoJSON(window._qde_admin1GeoJSON, {
+                            ...basemapPane,
                             smoothFactor: 1,
                             style: () => admin1Style(map.getZoom()),
                             interactive: false
@@ -2022,13 +2078,29 @@ class QuikdownEditor {
                     };
                     map.on('zoomend', syncBasemapForZoom);
                     syncBasemapForZoom();
-                } else if (this.options.allowExternalFetch) {
-                    // Standard OSM tiles. With allowExternalFetch off and no
-                    // offline basemap, the features are drawn with no
-                    // background and no tile requests are made.
+                };
+                if (window._qde_worldGeoJSON) {
+                    addBasemap();
+                } else if (!offlineVector && typeof window._qde_ensureBasemap === 'function') {
+                    // Online the map does not wait for the basemap: tiles
+                    // and data show now, the basemap joins when it arrives,
+                    // without moving the view. If it fails, the map works
+                    // as it is.
+                    window._qde_ensureBasemap(this.options.assetBase).then(() => {
+                        if (mapDiv.isConnected && container._map === map && window._qde_worldGeoJSON) addBasemap();
+                    }).catch(() => {});
+                }
+                if (this.options.allowExternalFetch) {
+                    // Standard OSM tiles. With allowExternalFetch off no tile
+                    // requests are made; with no offline basemap either, the
+                    // features are drawn with no background.
                     tileLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
                         attribution: '',
-                        crossOrigin: 'anonymous' // Important for canvas capture
+                        crossOrigin: 'anonymous', // Important for canvas capture
+                        // A tile that fails (offline, blocked) is drawn as a
+                        // transparent pixel, so the basemap shows through
+                        // instead of a broken image.
+                        errorTileUrl: 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'
                     });
                     tileLayer.addTo(map);
                 }
@@ -2073,6 +2145,8 @@ class QuikdownEditor {
         
         // Check if Leaflet is already loaded
         const runRender = () => {
+            // Offline the basemap is the background: wait for it. Online the
+            // map starts with tiles and adds the basemap later (renderMap).
             const needBasemap = !this.options.allowExternalFetch
                 && !window._qde_worldGeoJSON
                 && typeof window._qde_ensureBasemap === 'function';
@@ -2654,6 +2728,107 @@ class QuikdownEditor {
     }
     
     /**
+     * Render the current markdown again after a rendering option changed.
+     * The markdown is unchanged, so this is not an edit: the undo history
+     * is not touched and onChange is not called. onRender still fires.
+     * @private
+     */
+    _rerender() {
+        if (this._destroyed) return;
+        this._html = this._markdown.trim() ? this._renderMarkdown(this._markdown) : '';
+        if (this.currentMode !== 'source') {
+            this._renderPreview();
+        } else {
+            this._previewFresh = false;
+            this._blocks = null;
+        }
+    }
+
+    /**
+     * Change a rendering option and render again. Not an edit: the undo
+     * history is not touched and onChange is not called. An edit still
+     * waiting on the debounce timer is applied first, under the settings
+     * it was made with.
+     * @private
+     */
+    _setRenderOption(name, enabled) {
+        enabled = !!enabled;
+        if (this._destroyed || !!this.options[name] === enabled) return;
+        this.flush();
+        this.options[name] = enabled;
+        this._rerender();
+    }
+
+    /**
+     * Turn footnotes ([^id] references and [^id]: definitions) on or off
+     * and render the preview again. Not an edit: the undo history and
+     * onChange are not affected.
+     * @param {boolean} enabled
+     */
+    setFootnotes(enabled) {
+        this._setRenderOption('footnotes', enabled);
+    }
+
+    /**
+     * Whether footnotes are on.
+     * @returns {boolean}
+     */
+    getFootnotes() {
+        return !!this.options.footnotes;
+    }
+
+    /**
+     * Turn reference-style links ([text][id] with [id]: url definitions)
+     * on or off and render the preview again. Not an edit.
+     * @param {boolean} enabled
+     */
+    setReferenceLinks(enabled) {
+        this._setRenderOption('reference_links', enabled);
+    }
+
+    /**
+     * Whether reference-style links are on.
+     * @returns {boolean}
+     */
+    getReferenceLinks() {
+        return !!this.options.reference_links;
+    }
+
+    /**
+     * Turn inline math ($…$) on or off and render the preview again.
+     * Not an edit.
+     * @param {boolean} enabled
+     */
+    setInlineMath(enabled) {
+        this._setRenderOption('inline_math', enabled);
+    }
+
+    /**
+     * Whether inline math is on.
+     * @returns {boolean}
+     */
+    getInlineMath() {
+        return !!this.options.inline_math;
+    }
+
+    /**
+     * Turn display math ($$ blocks) on or off and render the preview
+     * again. Not an edit.
+     * @param {boolean} enabled
+     */
+    setDisplayMath(enabled) {
+        this._setRenderOption('display_math', enabled);
+    }
+
+    /**
+     * Whether display math is on.
+     * @returns {boolean}
+     */
+    getDisplayMath() {
+        return !!this.options.display_math;
+    }
+
+    /**
      * Show or hide line numbers beside the source pane.
      * @param {boolean} enabled
      */
@@ -3137,7 +3312,7 @@ class QuikdownEditor {
         };
         mark(clone, locate);
         this.preprocessSpecialElements(clone);
-        return quikdown_bd.toMarkdown(clone, { fence_plugin: this.createFencePlugin(), allow_unsafe_html: this._parserHtmlOption() });
+        return quikdown_bd.toMarkdown(clone, { fence_plugin: this.createFencePlugin(), allow_unsafe_html: this._parserHtmlOption(), inline_math: this.options.inline_math, display_math: this.options.display_math });
     }
 
     /**

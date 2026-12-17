@@ -9,6 +9,10 @@ type ASTDocument = __m0.ASTDocument;
 interface JsonOptions {
     /** JSON indentation level. Default: 2. */
     indent?: number;
+    /** Inline dollar math. Same as the quikdown_ast() option. Default: false. */
+    inline_math?: boolean;
+    /** Display math blocks. Same as the quikdown_ast() option. Default: false. */
+    display_math?: boolean;
 }
 
 /**

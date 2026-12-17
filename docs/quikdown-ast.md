@@ -65,6 +65,14 @@ const ast = quikdown_ast('# Hello **world**');
 // }
 ```
 
+Options (all off by default):
+
+* **`inline_math`** - `$TeX$` becomes a `math_inline` node (v1.3.8+). Same rules as the `quikdown()` option: prices such as "$5 and $10" and `$$…$$` inside a sentence stay text.
+* **`display_math`** - a `$$` block becomes a `code_block` with `lang: 'math'` and `fence: '$$'` (v1.3.8+). Works inside blockquotes.
+* **`reference_links`**, **`footnotes`** - as the `quikdown()` options.
+
+`quikdown_json`, `quikdown_yaml` and `quikdown_ast_html` (for markdown input) accept the same options.
+
 ### quikdown_json(markdown, options?)
 
 Converts markdown to a JSON string.
@@ -157,7 +165,7 @@ const html = quikdown_ast_html('# Hello');
   type: 'code_block',
   lang: 'javascript',  // or null
   content: 'console.log("hi");',
-  fence: '```'  // or '~~~'
+  fence: '```'  // or '~~~', or '$$' for a display math block (display_math)
 }
 ```
 
@@ -297,6 +305,17 @@ A blockquote whose first line is `[!NOTE]`, `[!TIP]`, `[!IMPORTANT]`, `[!WARNING
 ```javascript
 {
   type: 'br'
+}
+```
+
+#### Inline Math
+
+Only with the `inline_math` option (v1.3.8+). `quikdown_ast_html` renders it as `<span class="quikdown-math">\(TeX\)</span>`, as the parser does.
+
+```javascript
+{
+  type: 'math_inline',
+  value: 'A = \\pi r^2'  // the TeX, unescaped
 }
 ```
 

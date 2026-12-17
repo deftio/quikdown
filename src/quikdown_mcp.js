@@ -72,7 +72,9 @@ function headlessTools() {
               lazy_linefeeds: { type: 'boolean', description: 'Convert single newlines to <br> (default: false)' },
               allow_unsafe_html: { type: 'boolean', description: 'Skip HTML escaping for trusted input (default: false)' },
               reference_links: { type: 'boolean', description: 'Enable reference-style links [text][id] (default: false)' },
-              footnotes: { type: 'boolean', description: 'Enable footnotes [^id] (default: false)' }
+              footnotes: { type: 'boolean', description: 'Enable footnotes [^id] (default: false)' },
+              inline_math: { type: 'boolean', description: 'Inline $TeX$ math as <span class="quikdown-math">\\(TeX\\)</span>; prices like $5 stay text (default: false)' },
+              display_math: { type: 'boolean', description: '$$ display math blocks as a math code block (default: false)' }
             }
           }
         },

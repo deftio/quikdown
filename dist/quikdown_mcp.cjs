@@ -1,6 +1,6 @@
 /**
  * quikdown_mcp - MCP Server Markdown Parser
- * @version 1.3.7
+ * @version 1.3.8
  * @license BSD-2-Clause
  * @copyright DeftIO 2025
  */
@@ -19,7 +19,7 @@ var nodeReadline = require('readline');
 // Auto-generated version file - DO NOT EDIT MANUALLY
 // This file is automatically updated by tools/updateVersion.js
 
-const quikdownVersion = "1.3.7";
+const quikdownVersion = "1.3.8";
 
 /**
  * quikdown_mcp — MCP (Model Context Protocol) server for quikdown
@@ -87,7 +87,9 @@ function headlessTools() {
               lazy_linefeeds: { type: 'boolean', description: 'Convert single newlines to <br> (default: false)' },
               allow_unsafe_html: { type: 'boolean', description: 'Skip HTML escaping for trusted input (default: false)' },
               reference_links: { type: 'boolean', description: 'Enable reference-style links [text][id] (default: false)' },
-              footnotes: { type: 'boolean', description: 'Enable footnotes [^id] (default: false)' }
+              footnotes: { type: 'boolean', description: 'Enable footnotes [^id] (default: false)' },
+              inline_math: { type: 'boolean', description: 'Inline $TeX$ math as <span class="quikdown-math">\\(TeX\\)</span>; prices like $5 stay text (default: false)' },
+              display_math: { type: 'boolean', description: '$$ display math blocks as a math code block (default: false)' }
             }
           }
         },

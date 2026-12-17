@@ -27,6 +27,8 @@ Converts markdown text to HTML.
 | `allow_unsafe_html` | `boolean \| string[] \| object` | `false` | HTML passthrough control (v1.2.11+). `false` = escape all HTML (safe default). `true` = no escaping (trusted pipelines only). Array of tag names or object with tag keys = whitelist mode — listed tags pass through with sanitized attributes, all others are escaped. Event handler attributes (`on*`) are always stripped in whitelist mode. Lines that start with a block-level tag form HTML blocks that are not wrapped in `<p>` (v1.3.4+). See [Security Guide](security.md#html-whitelist-mode-allow_unsafe_html) for details. |
 | `reference_links` | `boolean` | `false` | Enable reference-style links: `[text][id]`, `[text][]`, `[id]` with definitions `[id]: url "title"` (v1.2.20+) |
 | `footnotes` | `boolean` | `false` | Enable footnotes: `[^id]` markers with `[^id]: text` definitions. Renders a footnotes section with back-links (v1.2.20+) |
+| `inline_math` | `boolean` | `false` | Inline dollar math, `$…$`. Prices such as "$5 and $10" stay text. See [`inline_math` and `display_math`](#inline_math-and-display_math-options) (v1.3.8+) |
+| `display_math` | `boolean` | `false` | Display math blocks, `$$` lines. See [`inline_math` and `display_math`](#inline_math-and-display_math-options) (v1.3.8+) |
 | `decode_entities` | `boolean` | `true` | Character references in the markdown (`&amp;`, `&copy;`, `&#169;`, `&#xA9;`) show as the character, as in CommonMark. `false` shows them literally, so `&amp;` displays as "&amp;". Either way a reference never becomes markup (`&lt;b&gt;` displays the text `<b>`), code spans and code blocks show references literally, and `\&` shows a literal `&` before a reference (v1.3.4+). See [Character references](security.md#character-references). |
 
 #### Returns
@@ -162,7 +164,7 @@ console.log(quikdown.version); // "1.3.5"
 
 ```typescript
 interface FencePlugin {
-  render: (content: string, language: string) => string | undefined;
+  render: (content: string, language: string, meta?: { fence: '$$' }) => string | undefined;
   reverse?: (element: HTMLElement) => { fence: string; lang: string; content: string } | null;
 }
 ```
@@ -173,6 +175,7 @@ interface FencePlugin {
 |-----------|------|-------------|
 | `content` | `string` | Raw, unescaped content of the code block |
 | `language` | `string` | Language identifier (empty string if none) |
+| `meta` | `{ fence: '$$' }` or absent | Only for a `$$` display math block (`display_math`, v1.3.8+), which arrives with language `math`. Absent for every fence |
 
 #### `render` Returns
 
@@ -399,6 +402,38 @@ quikdown('Text[^1]\n\n[^1]: A footnote', { footnotes: true });
 - Definitions support inline formatting (**bold**, *italic*, `code`, ~~strikethrough~~)
 - Multi-line definitions use indented continuation lines
 
+### `inline_math` and `display_math` Options
+
+Render TeX written between dollar signs (v1.3.8+). Two independent switches, both off by default. quikdown does not typeset the math itself: it marks it up for MathJax or KaTeX, and leaves the TeX untouched by other markdown (no emphasis inside `$a_1 * b_2$`).
+
+With both off, dollar signs are plain text and the output is the same as in earlier versions.
+
+```javascript
+quikdown('Area: $A = \\pi r^2$', { inline_math: true });
+// Output: <p>Area: <span class="quikdown-math">\(A = \pi r^2\)</span></p>
+
+quikdown('$$\n\\sum_{n=1}^{\\infty} \\frac{1}{n^2}\n$$', { display_math: true });
+// Output: <pre class="quikdown-pre"><code class="language-math">\sum_{n=1}^{\infty} \frac{1}{n^2}</code></pre>
+```
+
+`inline_math` follows these rules:
+
+- **Spans** - `$TeX$` becomes a `span` holding `\(TeX\)`, the default inline delimiters of MathJax and KaTeX auto-render.
+- **Prices** - the opening `$` must not be followed by whitespace, and the closing `$` must not be preceded by whitespace or followed by a digit. "It costs $5 and $10" stays text.
+- **Double dollars** - a run of two or more dollars never opens or closes inline math, so `$$…$$` inside a sentence stays text.
+- **Escapes** - with either option on, `\$` is a literal dollar. Inside math it is left as `\$` for TeX. With both off, `\$` shows its backslash, as in v1.3.7.
+- **Where it is not looked for** - code spans, code fences, indented code, link destinations and titles, bare URLs, image alt text and, with HTML allowed, HTML tags. Inline math does not cross a line break, and a `$…$` that would contain a code span is not math.
+- **HTML** - the TeX is HTML-escaped like code. With `bidirectional`, the span also carries `data-qd="$"` and `data-qd-source`, so `quikdown_bd.toMarkdown()` writes the dollars back.
+
+`display_math` follows these rules:
+
+- **Blocks** - `$$` on its own line, the TeX, then `$$` on its own line (or `$$TeX$$` alone on a line) is a fenced block with language `math`. The TeX keeps its line breaks.
+- **Plugins** - a `fence_plugin` receives the block as `render(tex, 'math', { fence: '$$' })`, so one plugin handles both `$$` blocks and ` ```math ` fences. The third argument is new and optional; a ` ```math ` fence is called with two arguments, as before.
+- **Blockquotes** - a block inside a blockquote works when every line, including both `$$` lines, carries the quote's `>` markers; spacing after a `>` does not matter.
+- **Boundaries** - a block cannot take in a code fence, and an empty or unclosed block stays text. When an opening `$$` finds no closing line, a later `$$` line can still open a block. Display blocks inside list items stay text in this version.
+
+The same options are accepted by `quikdown_ast` (and the JSON, YAML and AST → HTML modules): inline math is a `math_inline` node with the TeX in `value`, and a `$$` block is a `code_block` with `lang: 'math'` and `fence: '$$'`.
+
 ### `inline_styles` Option
 
 Controls how styling is applied to generated HTML.
@@ -482,6 +517,7 @@ For tests, prefer asserting on fragments (`toContain('<strong class="quikdown-st
 | Unordered List | `-`, `*`, or `+` | `- Item` |
 | Ordered List | `1.`, `2.`, etc. | `1. Item` |
 | Table | Pipes and hyphens | `\|A\|B\|` |
+| Display math | `$$` lines | `$$\nx^2\n$$` (requires `display_math: true`) |
 
 ### Inline Elements
 
@@ -496,6 +532,7 @@ For tests, prefer asserting on fragments (`toContain('<strong class="quikdown-st
 | Line Break | Two spaces + newline | `Line  \nBreak` |
 | Reference Link | `[text][id]` | `[Google][goog]` (requires `reference_links: true`) |
 | Footnote | `[^id]` | `See[^1]` (requires `footnotes: true`) |
+| Inline math | `$…$` | `$E = mc^2$` (requires `inline_math: true`) |
 
 ## Error Handling
 
@@ -582,7 +619,8 @@ The minimums come from regex lookbehind (`(?<!…)`), which the parser uses for 
 |---------|------------|---------------|
 | Markdown to HTML | ✅ Yes | ✅ Yes |
 | HTML to Markdown | ❌ No | ✅ Yes |
-| Size (minified) | 21 KB | 27 KB |
+| Size (minified) | ~22 KB | ~30 KB |
+| Size (gzipped) | ~9 KB | ~11 KB |
 | `toMarkdown()` method | ❌ No | ✅ Yes |
 | data-qd attributes | Opt-in (`bidirectional: true`) | ✅ Always |
 | Use case | Standard parsing | WYSIWYG editors |
@@ -612,6 +650,7 @@ Converts markdown to HTML with source tracking for bidirectional conversion. Onl
 | `lazy_linefeeds` | `boolean` | `false` | Single newlines become `<br>` tags (v1.0.5+) |
 | `reference_links` | `boolean` | `false` | Enable reference-style links (v1.2.20+) |
 | `footnotes` | `boolean` | `false` | Enable footnotes (v1.2.20+) |
+| `inline_math`, `display_math` | `boolean` | `false` | Dollar math, as the `quikdown()` options (v1.3.8+) |
 | `decode_entities` | `boolean` | `true` | Show character references as the character; `false` shows them literally (v1.3.4+). See `toMarkdown()` below for how text is escaped on the way back. |
 
 #### Returns
@@ -639,6 +678,7 @@ Converts HTML back to Markdown using DOM walking and data-qd attributes.
 |-----------|------|----------|-------------|
 | `htmlOrElement` | `string \| HTMLElement` | Yes | HTML string or DOM element to convert |
 | `options.fence_plugin` | `object` | No | Fence plugin with a `reverse` handler for custom fences |
+| `options.inline_math`, `options.display_math` | `boolean` | No | Pass the values used to render (v1.3.8+). A text dollar that would read back as a math delimiter (`$x$`, shown because the source had `\$x\$`) is then written escaped, so it stays text; other dollars, such as prices or a `$$` run mid-sentence, are written as they are. Math spans and `$$` blocks are written back with their dollars either way. |
 | `options.allow_unsafe_html` | same as `quikdown_bd()` | No | Pass the value used to render. Text that looks like a tag (`<b>`, shown because the source had `&lt;b&gt;`) is then written as `\<b>`, so it stays text when it is rendered again with HTML allowed. Without it a raw `<` is written as is, which is what you want when HTML is off. |
 
 An `&` in text that would read back as a character reference is always written as `\&` (v1.3.4+): the text "&amp;" comes back as `\&amp;`, not as `&amp;`. Code is written back unchanged.
@@ -824,6 +864,8 @@ declare module 'quikdown' {
     heading_ids?: boolean;
     reference_links?: boolean;
     footnotes?: boolean;
+    inline_math?: boolean;
+    display_math?: boolean;
     decode_entities?: boolean;
   }
   

@@ -80,8 +80,9 @@ jobs:
       id: airgap
       run: echo "zip=dist/quikdown-airgap-v$(node -p 'require("./package.json").version').zip" >> "$GITHUB_OUTPUT"
 
-    - name: Gzip standalone bundles
-      run: gzip -9 -k -f dist/quikdown_edit_standalone.esm.min.js dist/quikdown_edit_standalone.umd.min.js
+    # The standalone .gz files come from build:all (buildSite, zlib level 9),
+    # matching the sizes in pages/downloads.json; gzipping again here would
+    # change their bytes.
 
     - name: Create GitHub Release
       uses: softprops/action-gh-release@v3

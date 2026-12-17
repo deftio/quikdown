@@ -16,6 +16,8 @@
  *   {{SIZE_CORE}}       — minified bundle size in KB for quikdown
  *   {{SIZE_BD}}         — minified bundle size for quikdown_bd
  *   {{SIZE_EDIT}}       — minified bundle size for quikdown_edit
+ *   {{SIZE_CORE_GZ}}, {{SIZE_BD_GZ}}, {{SIZE_EDIT_GZ}}
+ *                       — the same bundles minified and gzipped (level 9)
  *   {{YEAR}}            — current year
  *   {{ROOT}}            — relative path to repo root (computed per page)
  */
@@ -68,10 +70,12 @@ function getPlaceholders() {
     for (const [key, file] of Object.entries(sizeFiles)) {
         const fp = path.join(root, file);
         if (fs.existsSync(fp)) {
-            const bytes = fs.statSync(fp).size;
-            sizes[key] = (bytes / 1024).toFixed(1);
+            const content = fs.readFileSync(fp);
+            sizes[key] = (content.length / 1024).toFixed(1);
+            sizes[key + '_GZ'] = (zlib.gzipSync(content, { level: 9 }).length / 1024).toFixed(1);
         } else {
             sizes[key] = '?';
+            sizes[key + '_GZ'] = '?';
         }
     }
 
@@ -111,6 +115,9 @@ function getPlaceholders() {
         SIZE_CORE:   sizes.SIZE_CORE,
         SIZE_BD:     sizes.SIZE_BD,
         SIZE_EDIT:   sizes.SIZE_EDIT,
+        SIZE_CORE_GZ: sizes.SIZE_CORE_GZ,
+        SIZE_BD_GZ:   sizes.SIZE_BD_GZ,
+        SIZE_EDIT_GZ: sizes.SIZE_EDIT_GZ,
         YEAR:        String(new Date().getFullYear()),
     };
 }
@@ -273,6 +280,9 @@ function buildVersionJson(placeholders) {
         sizeCore:  placeholders.SIZE_CORE,
         sizeBd:    placeholders.SIZE_BD,
         sizeEdit:  placeholders.SIZE_EDIT,
+        sizeCoreGz: placeholders.SIZE_CORE_GZ,
+        sizeBdGz:   placeholders.SIZE_BD_GZ,
+        sizeEditGz: placeholders.SIZE_EDIT_GZ,
         generated: new Date().toISOString(),
     };
     fs.mkdirSync(path.join(root, 'pages'), { recursive: true });
@@ -329,7 +339,7 @@ function buildDownloadsJson() {
 function main() {
     console.log('\n=== buildSite ===');
     const placeholders = getPlaceholders();
-    console.log(`  version=${placeholders.VERSION}, coverage=${placeholders.COVERAGE}%, sizes=core:${placeholders.SIZE_CORE}KB bd:${placeholders.SIZE_BD}KB edit:${placeholders.SIZE_EDIT}KB`);
+    console.log(`  version=${placeholders.VERSION}, coverage=${placeholders.COVERAGE}%, sizes=core:${placeholders.SIZE_CORE}KB (${placeholders.SIZE_CORE_GZ}KB gz) bd:${placeholders.SIZE_BD}KB (${placeholders.SIZE_BD_GZ}KB gz) edit:${placeholders.SIZE_EDIT}KB (${placeholders.SIZE_EDIT_GZ}KB gz)`);
     console.log('');
 
     const built = [];

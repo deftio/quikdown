@@ -146,3 +146,84 @@ export function classifyLine(trimmed) {
 export function looksLikeTableRow(line) {
     return line.includes('|');
 }
+
+/**
+ * The blockquote prefix of a line: how many > markers it has, and where
+ * the text after them starts. A > followed by any spaces is one level,
+ * as quikdown_ast reads quotes.
+ */
+export function quotePrefix(line, maxDepth = Infinity) {
+    let k = 0;
+    let depth = 0;
+    while (depth < maxDepth && line[k] === '>') {
+        depth++;
+        k++;
+        while (line[k] === ' ' || line[k] === '\t') k++;
+    }
+    return { depth, len: k };
+}
+
+const MATH_FENCE_LINE = /^\$\$[ \t]*$/;
+const MATH_ONE_LINE = /^\$\$([^$]+)\$\$[ \t]*$/;
+
+/**
+ * Find display math blocks (display_math option) and replace each with the
+ * string makeBlock(tex, lineIndex) returns. Used by quikdown (with
+ * fences already set aside) and by quikdown_bd.toMarkdown (to tell which
+ * text $$ lines would open a block). The rules match quikdown_ast's. A block is $$ on its own line, the TeX,
+ * then $$ on its own line at the same quote depth, or $$TeX$$ alone on a
+ * line. Inside a blockquote every line of the block carries the quote's >
+ * markers (spacing may vary); the replacement keeps the opener's prefix so
+ * the block stays in the quote. A block cannot take in a code fence (a line
+ * isBarrier(line) is true) and cannot be empty; when an opener finds
+ * no closer, the next $$ line may open a block of its own.
+ */
+export function scanDisplayMath(text, makeBlock, isBarrier) {
+    const lines = text.split('\n');
+    const out = [];
+    for (let i = 0; i < lines.length; i++) {
+        const line = lines[i];
+        const { depth, len } = quotePrefix(line);
+        const rest = line.slice(len);
+        const one = rest.match(MATH_ONE_LINE);
+        if (one && one[1].trim()) {
+            out.push(line.slice(0, len) + makeBlock(one[1].trim(), i));
+            continue;
+        }
+        // A failed search cannot pass another opener of the same depth (it
+        // would have been the closer), so each line is searched once per
+        // quote depth: the scan is linear in the document
+        if (MATH_FENCE_LINE.test(rest)) {
+            const body = [];
+            let close = -1;
+            for (let j = i + 1; j < lines.length; j++) {
+                const p = quotePrefix(lines[j], depth);
+                if (p.depth < depth || isBarrier(lines[j])) break;
+                const inner = lines[j].slice(p.len);
+                if (quotePrefix(inner).depth === 0 && MATH_FENCE_LINE.test(inner)) {
+                    close = j;
+                    break;
+                }
+                body.push(inner);
+            }
+            const tex = body.join('\n').trim();
+            if (close > 0 && tex) {
+                out.push(line.slice(0, len) + makeBlock(tex, i));
+                i = close;
+                continue;
+            }
+        }
+        out.push(line);
+    }
+    return out.join('\n');
+}
+
+/** A private-use character not found in `source`, or null if all are. */
+export function pickMarker(source) {
+    for (let code = 0xE000; code <= 0xF8FF; code++) {
+        const ch = String.fromCharCode(code);
+        if (!source.includes(ch)) return ch;
+    }
+    /* istanbul ignore next - needs a text holding all 6,400 private-use characters */
+    return null;
+}

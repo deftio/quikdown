@@ -11,7 +11,7 @@ Complete documentation for the quikdown markdown parser, editor, and companion l
 | **[LLM integration](llm-integration.md)** | Streaming, agent tools, quikchat — agent UI patterns |
 | **[Editor](quikdown-editor.md)** | QuikdownEditor API, headless mode, fences, themes |
 | **[Fence authoring](fences.md)** | ABC, Vega-Lite, Mermaid, math, GeoJSON, and all built-in fences |
-| **[Standalone editor](standalone-editor.md)** | Offline / air-gapped bundle (~10.7 MB / ~3.0 MB gzipped) |
+| **[Standalone editor](standalone-editor.md)** | Offline / air-gapped bundle (~10.2 MB minified / ~2.9 MB gzipped) |
 
 ## Core reference
 
@@ -60,9 +60,10 @@ Run locally: `npm run serve` → http://localhost:6811
 quikdown is a lightweight, secure markdown toolkit for chat, LLM output, and embeddable editing:
 
 - **Security** — HTML escaped by default; URL sanitization
-- **Size** — ~21 KB parser, ~137 KB editor (fences lazy-loaded)
-- **Offline** — Standalone editor bundles fence libs (~10.7 MB / ~3.0 MB gzipped)
+- **Size** — parser ~22 KB minified (~9 KB gzipped), editor ~141 KB (~40 KB gzipped, fences lazy-loaded)
+- **Offline** — Standalone editor bundles fence libs (~10.2 MB minified / ~2.9 MB gzipped)
 - **Bidirectional** — Optional HTML ↔ Markdown round-trip
+- **Opt-in syntax** — heading ids, reference links, footnotes, inline `$…$` and display `$$` math
 - **Zero deps (core)** — Parser and BD modules have no runtime dependencies
 
 ## License

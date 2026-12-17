@@ -101,8 +101,58 @@ function checkThirdPartyLicenses() {
   }
 }
 
+// pages/downloads.json and the dist/*.gz files are written by buildSite.
+// They must describe the current bundles: a standalone build after the
+// last buildSite leaves stale gzips, sizes and SRI hashes behind.
+function checkDownloadManifest() {
+  const crypto = require('crypto');
+  const zlib = require('zlib');
+  const manifestPath = path.join(ROOT, 'pages', 'downloads.json');
+  if (!fs.existsSync(manifestPath)) {
+    fail('pages/downloads.json is missing');
+    return;
+  }
+  const entries = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+  const listed = new Set(entries.map(e => e.file));
+  for (const name of fs.readdirSync(path.join(ROOT, 'dist'))) {
+    if ((name.endsWith('.js') || name.endsWith('.d.ts')) && !listed.has(name)) {
+      fail(`pages/downloads.json does not list dist/${name}`);
+    }
+  }
+  for (const entry of entries) {
+    const fp = path.join(ROOT, 'dist', entry.file);
+    if (!fs.existsSync(fp)) {
+      fail(`pages/downloads.json lists missing dist/${entry.file}`);
+      continue;
+    }
+    const content = fs.readFileSync(fp);
+    if (entry.size !== content.length) {
+      fail(`pages/downloads.json size for ${entry.file} is ${entry.size}, file is ${content.length}`);
+    }
+    if (entry.sri) {
+      const sri = 'sha384-' + crypto.createHash('sha384').update(content).digest('base64');
+      if (entry.sri !== sri) fail(`pages/downloads.json SRI for ${entry.file} does not match the file`);
+    }
+    if (entry.gzFile) {
+      const gzPath = path.join(ROOT, 'dist', entry.gzFile);
+      if (!fs.existsSync(gzPath)) {
+        fail(`dist/${entry.gzFile} is missing`);
+        continue;
+      }
+      const gz = fs.readFileSync(gzPath);
+      if (entry.gzSize !== gz.length) {
+        fail(`pages/downloads.json gzSize for ${entry.gzFile} is ${entry.gzSize}, file is ${gz.length}`);
+      }
+      if (!zlib.gunzipSync(gz).equals(content)) {
+        fail(`dist/${entry.gzFile} does not decompress to dist/${entry.file}`);
+      }
+    }
+  }
+}
+
 function main() {
   checkArtifacts();
+  checkDownloadManifest();
   checkThirdPartyLicenses();
   checkOfflineCoreSize();
   checkNoBareImports();
@@ -111,7 +161,7 @@ function main() {
   if (errors.length) {
     console.error('checkStandalone FAILED:');
     for (const e of errors) console.error(`  ✗ ${e}`);
-    console.error('\nRun: npm run build:standalone  (or npm run build:all)\n');
+    console.error('\nRun: npm run build:standalone  (or npm run build:all); it ends with buildSite\n');
     process.exit(1);
   }
 

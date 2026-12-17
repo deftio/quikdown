@@ -14,6 +14,17 @@ export interface ToMarkdownOptions {
      * is written back as `\<…` so it stays text when rendered again. Default: false.
      */
     allow_unsafe_html?: QuikdownOptions['allow_unsafe_html'];
+    /**
+     * The inline_math option used to render. When set, a text dollar that
+     * would read back as a math delimiter is escaped (`\$`). Default: false.
+     */
+    inline_math?: boolean;
+    /**
+     * The display_math option used to render. When set, a text `$$` that
+     * would open a display block is escaped (`\$\$`), so it stays text.
+     * Default: false.
+     */
+    display_math?: boolean;
 }
 
 /**

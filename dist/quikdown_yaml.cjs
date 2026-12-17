@@ -1,6 +1,6 @@
 /**
  * quikdown_yaml - YAML Markdown Parser
- * @version 1.3.7
+ * @version 1.3.8
  * @license BSD-2-Clause
  * @copyright DeftIO 2025
  */
@@ -15,7 +15,7 @@
  */
 
 // Version will be injected at build time
-const quikdownVersion$1 = '1.3.7';
+const quikdownVersion$1 = '1.3.8';
 
 // Safety limit to prevent infinite loops in list parsing
 const MAX_LOOP_ITERATIONS = 1000;
@@ -34,7 +34,7 @@ function quikdown_ast(markdown, options = {}) {
     // Normalize line endings (handle CRLF, CR, LF uniformly)
     const text = markdown.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
 
-    const children = parseBlocks(text);
+    const children = parseBlocks(text, options);
 
     return {
         type: 'document',
@@ -130,6 +130,15 @@ function parseBlocks(text, options) {
             continue;
         }
 
+        // Display math block (display_math option): a code block with lang
+        // "math" and fence "$$", as in quikdown's HTML output
+        const mathBlock = options.display_math ? matchMathBlock(lines, i) : null;
+        if (mathBlock) {
+            blocks.push({ type: 'code_block', lang: 'math', content: mathBlock.content, fence: '$$' });
+            i = mathBlock.nextIndex;
+            continue;
+        }
+
         // Horizontal rule
         if (/^---+\s*$/.test(line) || /^\*\*\*+\s*$/.test(line) || /^___+\s*$/.test(line)) {
             blocks.push({ type: 'hr' });
@@ -144,7 +153,7 @@ function parseBlocks(text, options) {
             blocks.push({
                 type: 'heading',
                 level: hashes.length,
-                children: parseInline(content)
+                children: parseInline(content, options)
             });
             i++;
             continue;
@@ -152,7 +161,7 @@ function parseBlocks(text, options) {
 
         // Table (look for separator line)
         if (line.includes('|')) {
-            const tableResult = tryParseTable(lines, i);
+            const tableResult = tryParseTable(lines, i, options);
             if (tableResult) {
                 blocks.push(tableResult.node);
                 i = tableResult.nextIndex;
@@ -187,12 +196,12 @@ function parseBlocks(text, options) {
                 blocks.push({
                     type: 'alert',
                     alertType,
-                    children: parseBlocks(quoteLines.slice(1).join('\n'))
+                    children: parseBlocks(quoteLines.slice(1).join('\n'), options)
                 });
             } else {
                 blocks.push({
                     type: 'blockquote',
-                    children: parseBlocks(quoteLines.join('\n'))
+                    children: parseBlocks(quoteLines.join('\n'), options)
                 });
             }
             continue;
@@ -201,7 +210,7 @@ function parseBlocks(text, options) {
         // List (ordered or unordered)
         const listMatch = line.match(/^(\s*)([*\-+]|\d+\.)\s+(.*)$/);
         if (listMatch) {
-            const listResult = parseList(lines, i);
+            const listResult = parseList(lines, i, options);
             blocks.push(listResult.node);
             i = listResult.nextIndex;
             continue;
@@ -217,6 +226,7 @@ function parseBlocks(text, options) {
 
             // Stop on block elements
             if (/^(```|~~~)/.test(pLine)) break;
+            if (options.display_math && matchMathBlock(lines, i)) break;
             if (/^#{1,6}\s/.test(pLine)) break;
             if (/^---+\s*$/.test(pLine) || /^\*\*\*+\s*$/.test(pLine) || /^___+\s*$/.test(pLine)) break;
             if (/^>\s*/.test(pLine)) break;
@@ -237,11 +247,63 @@ function parseBlocks(text, options) {
 
         blocks.push({
             type: 'paragraph',
-            children: parseInline(paragraphLines.join('\n'))
+            children: parseInline(paragraphLines.join('\n'), options)
         });
     }
 
     return blocks;
+}
+
+/**
+ * Display math block at line `i` (math option): `$$` alone on a line, the
+ * TeX, then `$$` alone on a line; or `$$TeX$$` alone on one line. An
+ * unclosed or empty block is not math.
+ * @returns {{content: string, nextIndex: number}|null}
+ */
+function matchMathBlock(lines, i) {
+    const single = lines[i].match(/^\$\$([^$]+)\$\$[ \t]*$/);
+    if (single) {
+        return single[1].trim() ? { content: single[1].trim(), nextIndex: i + 1 } : null;
+    }
+    if (!/^\$\$[ \t]*$/.test(lines[i])) return null;
+    for (let j = i + 1; j < lines.length; j++) {
+        // A block cannot take in a code fence, as in quikdown
+        if (/^(```|~~~)/.test(lines[j])) return null;
+        if (/^\$\$[ \t]*$/.test(lines[j])) {
+            const content = lines.slice(i + 1, j).join('\n').trim();
+            return content ? { content, nextIndex: j + 1 } : null;
+        }
+    }
+    return null;
+}
+
+/**
+ * Inline math at `pos` (inline_math option), following quikdown's rules:
+ * the opening $ is not followed by whitespace, the closing $ is not
+ * preceded by whitespace or followed by a digit, \$ inside is part of the
+ * TeX, and the span stays on one line and takes in no code span. A run of
+ * two or more dollars never opens or closes math, so $$…$$ in a sentence
+ * is text.
+ * @returns {{value: string, end: number}|null}
+ */
+function matchInlineMath(text, pos) {
+    const next = text[pos + 1];
+    if (!next || next === '$' || /\s/.test(next)) return null;
+    if (text[pos - 1] === '$' && text[pos - 2] !== '\\') return null;
+    for (let k = pos + 1; k < text.length; k++) {
+        const ch = text[k];
+        if (ch === '\\' && text[k + 1] === '$') {
+            k++;
+        } else if (ch === '\n' || ch === '`') {
+            return null;
+        } else if (ch === '$') {
+            if (/\s/.test(text[k - 1]) || /[\d$]/.test(text[k + 1] || '')) return null;
+            const value = text.slice(pos + 1, k);
+            // As in quikdown, a $ in a URL or link destination is not math
+            return /(?:^|\s)https?:\/\/|\]\(/.test(value) ? null : { value, end: k + 1 };
+        }
+    }
+    return null;
 }
 
 /**
@@ -282,7 +344,7 @@ function tryParseTable(lines, startIndex, options) {
     const headers = [];
     for (let c = 0; c < colCount; c++) {
         const cell = c < headerCells.length ? headerCells[c] : '';
-        headers.push(parseInline(cell.trim()));
+        headers.push(parseInline(cell.trim(), options));
     }
 
     // Parse body rows, normalized to colCount
@@ -296,7 +358,7 @@ function tryParseTable(lines, startIndex, options) {
         const row = [];
         for (let c = 0; c < colCount; c++) {
             const cell = c < cells.length ? cells[c] : '';
-            row.push(parseInline(cell.trim()));
+            row.push(parseInline(cell.trim(), options));
         }
         rows.push(row);
         i++;
@@ -374,7 +436,7 @@ function parseList(lines, startIndex, options) {
             if (lastText !== null && isAstListContinuation(line) && astIndentWidth(line) >= baseIndent) {
                 const sep = /( {2}|\\)$/.test(lastText) ? '\n' : ' ';
                 lastText += sep + line.trim();
-                items[items.length - 1].children = parseInline(lastText);
+                items[items.length - 1].children = parseInline(lastText, options);
                 i++;
                 continue;
             }
@@ -412,7 +474,7 @@ function parseList(lines, startIndex, options) {
 
             if (subLines.length > 0 && items.length > 0) {
                 // Add nested list to last item
-                const nestedResult = parseList(subLines, 0);
+                const nestedResult = parseList(subLines, 0, options);
                 const lastItem = items[items.length - 1];
                 /* istanbul ignore next -- defensive: parseInline always returns an array */
                 if (!lastItem.children) {
@@ -441,7 +503,7 @@ function parseList(lines, startIndex, options) {
         } else {
             lastText = content;
         }
-        itemNode.children = parseInline(lastText);
+        itemNode.children = parseInline(lastText, options);
 
         items.push(itemNode);
         i++;
@@ -485,10 +547,44 @@ const INLINE_URL = /(https?:\/\/[^\s<>[\]]+)/y;
 // eslint-disable-next-line security/detect-unsafe-regex -- linear: the two alternatives differ on their first char, so each input has only one match path
 const INLINE_DESTINATION = /\(((?:[^()]|\([^()]*\))+)\)/y;
 const INLINE_MARKER = /[`*_~![\n]|https?:\/\//g;
+const INLINE_MARKER_MATH = /[`*_~![\n$\\]|https?:\/\//g;
 
 function matchAt(pattern, text, index) {
     pattern.lastIndex = index;
     return pattern.exec(text);
+}
+
+/**
+ * `text` with each inline math span (and code span, which is kept) as
+ * quikdown finds it, the math replaced by § characters of the same length.
+ * Emphasis is matched on this copy, so a * or _ inside TeX cannot open or
+ * close emphasis, as quikdown sets math aside before its inline pass.
+ */
+function maskMath(text) {
+    let out = '';
+    let k = 0;
+    while (k < text.length) {
+        const code = text[k] === '`' ? matchAt(INLINE_CODE, text, k) : null;
+        if (code) {
+            out += code[0];
+            k += code[0].length;
+            continue;
+        }
+        if (text[k] === '\\' && text[k + 1] === '$') {
+            out += '\\$';
+            k += 2;
+            continue;
+        }
+        const math = text[k] === '$' ? matchInlineMath(text, k) : null;
+        if (math) {
+            out += '§'.repeat(math.end - k);
+            k = math.end;
+            continue;
+        }
+        out += text[k];
+        k++;
+    }
+    return out;
 }
 
 /**
@@ -503,6 +599,9 @@ function parseInline(text, options) {
 
     const nodes = [];
     let pos = 0;
+    // Delimiters of emphasis, bold and strikethrough are matched on a copy
+    // with math masked out; their content is taken from `text`
+    const masked = options.inline_math && text.includes('$') ? maskMath(text) : text;
     // Cached forward lookups; -2 = not searched yet, -1 = none left.
     let newlineAt = -2;      // next '\n' at or after pos
     let bracketAt = -2;      // next ']' after the last '[' looked at
@@ -530,8 +629,8 @@ function parseInline(text, options) {
     const hasUnderscoreCloser = (open) => {
         if (underscoreAt !== -1 && underscoreAt < open + 2) {
             underscoreAt = -1;
-            for (let k = text.indexOf('_', open + 2); k !== -1; k = text.indexOf('_', k + 1)) {
-                if (!/[\s_]/.test(text[k - 1]) && !/[A-Za-z0-9_]/.test(text[k + 1] || '')) {
+            for (let k = masked.indexOf('_', open + 2); k !== -1; k = masked.indexOf('_', k + 1)) {
+                if (!/[\s_]/.test(masked[k - 1]) && !/[A-Za-z0-9_]/.test(masked[k + 1] || '')) {
                     underscoreAt = k;
                     break;
                 }
@@ -549,7 +648,7 @@ function parseInline(text, options) {
             if (beforeText.endsWith('  ') || beforeText.endsWith('\\')) {
                 const cleanText = beforeText.replace(/\\$/, '').replace(/  +$/, '');
                 if (cleanText) {
-                    nodes.push(...parseInlineContent(cleanText));
+                    nodes.push(...parseInlineContent(cleanText, options));
                 }
                 nodes.push({ type: 'br' });
                 pos = newlineAt + 1;
@@ -581,7 +680,7 @@ function parseInline(text, options) {
             const node = {
                 type: 'link',
                 url: url.trim(),
-                children: parseInlineContent(link.label)
+                children: parseInlineContent(link.label, options)
             };
             if (title) node.title = title;
             nodes.push(node);
@@ -600,23 +699,40 @@ function parseInline(text, options) {
             continue;
         }
 
+        // With either math option \$ is a literal dollar
+        if (ch === '\\' && text[pos + 1] === '$' && (options.inline_math || options.display_math)) {
+            nodes.push({ type: 'text', value: '$' });
+            pos += 2;
+            continue;
+        }
+
+        // Inline math (inline_math option): $TeX$
+        if (options.inline_math) {
+            const mathMatch = ch === '$' ? matchInlineMath(text, pos) : null;
+            if (mathMatch) {
+                nodes.push({ type: 'math_inline', value: mathMatch.value });
+                pos = mathMatch.end;
+                continue;
+            }
+        }
+
         // Bold: **text** or __text__
-        const boldMatch = matchAt(INLINE_BOLD, text, pos);
+        const boldMatch = matchAt(INLINE_BOLD, masked, pos);
         if (boldMatch) {
             nodes.push({
                 type: 'strong',
-                children: parseInlineContent(boldMatch[2])
+                children: parseInlineContent(text.slice(pos + 2, pos + boldMatch[0].length - 2), options)
             });
             pos += boldMatch[0].length;
             continue;
         }
 
         // Strikethrough: ~~text~~
-        const strikeMatch = matchAt(INLINE_STRIKE, text, pos);
+        const strikeMatch = matchAt(INLINE_STRIKE, masked, pos);
         if (strikeMatch) {
             nodes.push({
                 type: 'del',
-                children: parseInlineContent(strikeMatch[1])
+                children: parseInlineContent(text.slice(pos + 2, pos + strikeMatch[0].length - 2), options)
             });
             pos += strikeMatch[0].length;
             continue;
@@ -625,12 +741,12 @@ function parseInline(text, options) {
         // Italic: *text* or _text_. Single underscores require word boundaries
         // so identifiers like snake_case_variable stay plain text.
         const canOpenUnderscore = ch === '_' && !/[A-Za-z0-9_]/.test(text[pos - 1] || '');
-        const emMatch = matchAt(INLINE_EM_STAR, text, pos)
-            || (canOpenUnderscore && hasUnderscoreCloser(pos) && matchAt(INLINE_EM_UNDERSCORE, text, pos));
+        const emMatch = matchAt(INLINE_EM_STAR, masked, pos)
+            || (canOpenUnderscore && hasUnderscoreCloser(pos) && matchAt(INLINE_EM_UNDERSCORE, masked, pos));
         if (emMatch) {
             nodes.push({
                 type: 'em',
-                children: parseInlineContent(emMatch[1])
+                children: parseInlineContent(text.slice(pos + 1, pos + emMatch[0].length - 1), options)
             });
             pos += emMatch[0].length;
             continue;
@@ -654,7 +770,7 @@ function parseInline(text, options) {
 
         // Plain text: consume up to the next potential inline marker. A
         // newline is a marker so the hard-break check runs on every line.
-        const marker = matchAt(INLINE_MARKER, text, pos);
+        const marker = matchAt(options.inline_math || options.display_math ? INLINE_MARKER_MATH : INLINE_MARKER, text, pos);
         if (!marker) {
             nodes.push({ type: 'text', value: text.slice(pos) });
             break;
@@ -679,7 +795,7 @@ function parseInlineContent(text, options) {
     // For simple nested content, use parseInline
     // But handle newlines as spaces for inline content
     const normalized = text.replace(/\n/g, ' ');
-    return parseInline(normalized);
+    return parseInline(normalized, options);
 }
 
 /**
@@ -722,7 +838,7 @@ if (typeof window !== 'undefined') {
 
 
 // Version will be injected at build time
-const quikdownVersion = '1.3.7';
+const quikdownVersion = '1.3.8';
 
 /**
  * Convert markdown to YAML
