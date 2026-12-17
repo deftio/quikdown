@@ -40,7 +40,7 @@ for await (const chunk of streamFromLLM()) {
 ```
 
 - **XSS-safe by default** — treat LLM output as untrusted.
-- **Re-parse whole buffer** — parser is ~21 KB minified, and a 4 KB buffer parses in about 0.1 ms.
+- **Re-parse whole buffer** — parser is ~22 KB minified (~9 KB gzipped), and a 4 KB buffer parses in about 0.1 ms.
 
 ### 2. Stream into the editor
 
@@ -126,13 +126,13 @@ const result = mcp.callTool('markdown_to_html', { markdown: '# Hello' });
 
 ## Dependencies and footprint
 
-| Module | Runtime deps | Typical size |
-|--------|----------------|--------------|
-| `quikdown` | Zero | ~21 KB min |
-| `quikdown/bd` | Zero | ~27 KB min |
-| `quikdown/edit` | Lazy CDN for fences | ~137 KB + on-demand libs |
-| `quikdown_edit_standalone` | Bundled fences | ~10.7 MB min (~3.0 MB gz) |
-| `quikdown/mcp` | quikdown, quikdown_bd, quikdown_ast, quikdown_json; Node `fs`, `path`, `readline` | ~27 KB (JSON-RPC server) |
+| Module | Runtime deps | Minified | Gzipped |
+|--------|----------------|----------|---------|
+| `quikdown` | Zero | ~22 KB | ~9 KB |
+| `quikdown/bd` | Zero | ~30 KB | ~11 KB |
+| `quikdown/edit` | Lazy CDN for fences | ~141 KB + on-demand libs | ~40 KB |
+| `quikdown_edit_standalone` | Bundled fences | ~10.2 MB | ~2.9 MB |
+| `quikdown/mcp` | quikdown, quikdown_bd, quikdown_ast, quikdown_json; Node `fs`, `path`, `readline` | ~27 KB (not minified) | ~6 KB |
 
 For **air-gapped** agent UIs, use the [standalone editor](standalone-editor.md) — highlight.js, Mermaid, DOMPurify, Leaflet, Three.js, ABCJS, Vega, Vega-Lite, Vega-Embed, and MathJax bundled.
 

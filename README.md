@@ -2,9 +2,10 @@
 
 [![CI](https://github.com/deftio/quikdown/actions/workflows/ci.yml/badge.svg)](https://github.com/deftio/quikdown/actions/workflows/ci.yml)
 [![npm version](https://img.shields.io/npm/v/quikdown.svg)](https://www.npmjs.com/package/quikdown)
-[![Coverage](https://img.shields.io/badge/coverage-99.9%25-brightgreen)](https://github.com/deftio/quikdown)
+[![Coverage](https://img.shields.io/badge/coverage-99.8%25-brightgreen)](https://github.com/deftio/quikdown)
 [![License: BSD-2-Clause](https://img.shields.io/badge/License-BSD%202--Clause-blue.svg)](https://opensource.org/licenses/BSD-2-Clause)
-[![Bundle Size](https://img.shields.io/badge/minified-22.0KB-green.svg)](https://bundlephobia.com/package/quikdown)
+[![Bundle Size](https://img.shields.io/badge/minified-23.2KB-green.svg)](https://bundlephobia.com/package/quikdown)
+[![Gzipped](https://img.shields.io/badge/gzipped-9.0KB-green.svg)](https://bundlephobia.com/package/quikdown)
 
 Quikdown is a small, safe, bidirectional Markdown parser with a drop-in editor for browser and Node.js apps — with rich fenced-block rendering, Markdown ↔ HTML round-tripping, undo/redo, headless APIs, MCP tools, and a standalone offline build.
 
@@ -31,7 +32,7 @@ Quikdown intentionally does not try to be a full CommonMark implementation or a 
 * **Drop-in editor** — one `<div>`, one import. Source, split, and preview modes with toolbar, themes, undo/redo, copy-as-rich-text, and rich fence rendering.
 * **Bidirectional Markdown Parser Lib** — convert Markdown → HTML and supported Quikdown HTML → Markdown. Edit the rendered side and get Markdown back.
 * **Rich fences** — built-in editor renderers for syntax-highlighted code, Mermaid, MathJax, SVG, CSV/TSV/PSV tables, GeoJSON maps, STL models, ABC music notation, Vega/Vega-Lite charts, and sanitized raw HTML.
-* **Small core** — about 21 KB minified (8 KB gzipped) for the parser, with zero runtime dependencies.
+* **Small core** — about 22 KB minified (9 KB gzipped) for the parser, with zero runtime dependencies.
 * **Safe by default** — HTML is escaped, unsafe URL schemes are blocked, and the core parser uses no `eval` or dynamic regular expressions.
 * **Offline standalone build** — a self-contained editor bundle for air-gapped, regulated, local, field, or desktop-app use with rich fence support.
 * **LLM/agent friendly** — stream Markdown into the editor, let an agent modify the document, and roll back mistakes with programmatic undo/redo.
@@ -41,16 +42,18 @@ Quikdown intentionally does not try to be a full CommonMark implementation or a 
 
 ## Modules
 
-Use only the pieces you need.
+Use only the pieces you need. Sizes are for the minified bundles; most CDNs and web servers send them gzipped, which is the size users download.
 
-| Module | Size | Purpose |
-| --- | --- | --- |
-| quikdown.js | ~21 KB | Markdown → HTML parser. Safe defaults, fence plugin callbacks, inline styles or CSS classes. |
-| quikdown_bd.js | ~27 KB | Bidirectional Markdown ↔ HTML conversion. |
-| quikdown_edit.js | ~137 KB | Drop-in split-view headless editor control with undo/redo, toolbar, themes, copy-as-rich-text, and lazy-loaded fence plugins. |
-| quikdown_edit_standalone.js | ~10.7 MB / ~3.0 MB gzipped | Offline editor with all fence libraries bundled. No CDN required. |
-| quikdown_mcp.js | ~27 KB | MCP server with 24 tools for AI agents. |
-| quikdown_ast / json / yaml / ast_html | ~7–16 KB each | Companion modules for structured output and AST-based rendering. |
+| Module | Minified | Gzipped | Purpose |
+| --- | --- | --- | --- |
+| quikdown.js | ~22 KB | ~9 KB | Markdown → HTML parser. Safe defaults, fence plugin callbacks, inline styles or CSS classes. |
+| quikdown_bd.js | ~30 KB | ~11 KB | Bidirectional Markdown ↔ HTML conversion. |
+| quikdown_edit.js | ~141 KB | ~40 KB | Drop-in split-view headless editor control with undo/redo, toolbar, themes, copy-as-rich-text, and lazy-loaded fence plugins. |
+| quikdown_edit_standalone.js | ~10.2 MB | ~2.9 MB | Offline editor with all fence libraries bundled. No CDN required. |
+| quikdown_mcp.js | ~27 KB (not minified) | ~6 KB | MCP server with 24 tools for AI agents (Node). |
+| quikdown_ast / json / yaml / ast_html | ~8–17 KB each | ~3–6 KB each | Companion modules for structured output and AST-based rendering. |
+
+`npm run sizes` prints the current figures for every bundle.
 
 ## Install
 
@@ -475,7 +478,7 @@ const html = quikdown(markdown, {
 });
 ```
 
-Optional features include heading IDs, reference-style links, footnotes and dollar math (`$…$`, `$$…$$`, marked up for MathJax or KaTeX).
+Optional features include heading IDs, reference-style links, footnotes, and dollar math: `inline_math` for `$…$` and `display_math` for `$$` blocks, marked up for MathJax or KaTeX. Prices such as "$5 and $10" stay text. See [dollar math](docs/api-reference.md#inline_math-and-display_math-options).
 
 ```javascript
 const html = quikdown(markdown, {
@@ -567,7 +570,7 @@ Quikdown supports the Markdown structures most commonly used in application cont
 * Images
 * Optional heading slugs with `heading_ids: true`
 
-Reference-style links and footnotes are available as opt-in features.
+Reference-style links, footnotes, and dollar math (`$…$` inline, `$$` blocks) are available as opt-in features.
 
 For the complete syntax reference, see [docs/](docs/).
 
@@ -621,8 +624,8 @@ Quikdown overlaps with Markdown parsers, textarea-based Markdown editors, and la
 
 |  | Quikdown | marked | markdown-it | ProseMirror + Markdown |
 | --- | --- | --- | --- | --- |
-| Parser size | ~21 KB | ~40 KB | ~100 KB | ~200 KB+ |
-| Editor included | Yes, ~137 KB | No | No | Yes, large stack |
+| Parser size (minified) | ~22 KB (~9 KB gzipped) | ~40 KB | ~100 KB | ~200 KB+ |
+| Editor included | Yes, ~141 KB (~40 KB gzipped) | No | No | Yes, large stack |
 | Bidirectional Markdown ↔ HTML | Yes | No | No | Yes, with framework integration |
 | Rich fence rendering | Built into editor | Plugin/custom | Plugin/custom | Plugin/schema work |
 | Fence round-trip preservation | Yes | No | No | Custom implementation |
@@ -641,7 +644,7 @@ If you need full spec compliance, use a spec-complete parser. If you need a full
 
 Quikdown makes deliberate tradeoffs.
 
-* **Not a full CommonMark parser** — definition lists and some edge-case syntax are intentionally omitted. Reference-style links and footnotes are available as opt-in features.
+* **Not a full CommonMark parser** — definition lists and some edge-case syntax are intentionally omitted. Reference-style links, footnotes, and dollar math are available as opt-in features.
 * **Not a generic HTML-to-Markdown converter** — bidirectional conversion is designed for Quikdown-generated HTML and supported Markdown structures.
 * **Not a block editor framework** — the editor is Markdown-first, not a Notion-style or ProseMirror-style block editor.
 * **Not a giant editor stack** — no virtual DOM requirement, no complex state store, and no large plugin framework.

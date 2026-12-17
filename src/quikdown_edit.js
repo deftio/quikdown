@@ -123,8 +123,8 @@ const MATHJAX_RETRY_MS = 5000;
 function configureMathJax() {
     if (!window.MathJax) {
         pendingMathJaxConfig = window.MathJax = {
-            // ui/safe filters what TeX can produce: only http(s) and mailto
-            // links from \href, and only safe classes, ids and styles
+            // ui/safe filters what TeX can produce: only http(s) links
+            // from \href, and only safe classes, ids and styles
             loader: { load: ['input/tex', 'output/svg', 'ui/safe'] },
             tex: {
                 packages: { '[+]': ['ams'] },
@@ -136,7 +136,13 @@ function configureMathJax() {
             options: {
                 renderActions: { addMenu: [] },
                 ignoreHtmlClass: 'tex2jax_ignore',
-                processHtmlClass: 'tex2jax_process'
+                processHtmlClass: 'tex2jax_process',
+                // ui/safe: links TeX makes (\href) may only be http(s).
+                // MathJax's default list also allows file:, so it is set
+                // in full here.
+                safeOptions: {
+                    safeProtocols: { http: true, https: true, file: false, javascript: false, data: false }
+                }
             },
             svg: {
                 fontCache: 'none'  // self-contained SVGs (required for copy-rendered)

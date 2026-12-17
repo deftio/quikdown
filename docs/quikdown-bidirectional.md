@@ -91,6 +91,8 @@ All standard Markdown elements are supported for bidirectional conversion:
 - **Tables**: With alignment support
 - **Blockquotes**: Single and nested
 - **Horizontal Rules**: ---
+- **Reference links and footnotes**: with `reference_links` / `footnotes`; definitions are written back at the end
+- **Math**: `$…$` spans with `inline_math` and `$$` blocks with `display_math` (v1.3.8+), written back with their dollars
 
 ### Special Features
 
@@ -100,6 +102,16 @@ const md = '- [ ] Unchecked\n- [x] Checked';
 const html = quikdown_bd(md);
 // Preserves checkbox state in round-trip conversion
 ```
+
+#### Dollar Math
+```javascript
+const opts = { inline_math: true, display_math: true };
+const md = 'Area $A = \\pi r^2$ costs $5. Shown as text: \\$x\\$.\n\n$$\nx^2\n$$';
+const html = quikdown_bd(md, opts);
+quikdown_bd.toMarkdown(html, opts) === md; // true
+```
+
+Pass `toMarkdown` the same math options used to render. A dollar shown as text that would read back as a math delimiter is then written escaped (`\$`), so it stays text however many times the preview is edited; prices and `$$` in a sentence are written as they are. An escape that was not needed (`\$5`) comes back as a plain `$5`, which renders the same.
 
 #### Mermaid Diagrams
 ```javascript
@@ -125,7 +137,7 @@ Convert Markdown to HTML with bidirectional support.
   - `bidirectional` (boolean): Always `true` for quikdown_bd (automatically set)
   - `lazy_linefeeds` (boolean): Single newlines become `<br>` tags (v1.0.5+)
 
-  All other `quikdown()` options (`allow_images`, `heading_ids`, `reference_links`, `footnotes`) are accepted as well.
+  All other `quikdown()` options (`allow_images`, `heading_ids`, `reference_links`, `footnotes`, `inline_math`, `display_math`) are accepted as well.
 
 **Returns:** HTML string with data-qd attributes
 
@@ -140,6 +152,7 @@ Convert HTML back to Markdown.
 - `options` (object): Optional
   - `fence_plugin` (FencePlugin): The plugin used to render. Its `reverse` handler, if present, turns plugin-rendered fences back into markdown
   - `allow_unsafe_html` (boolean | string[] | object): The value used to render. When set, text that looks like a tag (for example `<b>` shown from `&lt;b&gt;`) is written back as `\<b>` so it stays text when rendered again. Default `false`
+  - `inline_math`, `display_math` (boolean): The values used to render (v1.3.8+). With `inline_math`, a text dollar that would read back as a math delimiter is written as `\$`; with `display_math`, a text `$$` at the start of a line is escaped so it does not open a block. Default `false`
 
 Text that would read back as a character reference is written with a backslash (`\&amp;`), so it stays text.
 
@@ -206,7 +219,7 @@ const markdown = quikdown_bd.toMarkdown(html);
 
 ## Performance
 
-- **Bundle Size**: ~27 KB minified (10 KB gzipped)
+- **Bundle Size**: ~30 KB minified (~11 KB gzipped)
 - **Speed**: a 4 KB document renders in about 0.1 ms (Node 22, laptop)
 - **Memory**: Minimal overhead with DOM walking approach
 - **Round-trip**: about 1 ms for the same 4 KB document, render plus `toMarkdown()` (jsdom)

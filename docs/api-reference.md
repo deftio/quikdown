@@ -164,7 +164,7 @@ console.log(quikdown.version); // "1.3.5"
 
 ```typescript
 interface FencePlugin {
-  render: (content: string, language: string) => string | undefined;
+  render: (content: string, language: string, meta?: { fence: '$$' }) => string | undefined;
   reverse?: (element: HTMLElement) => { fence: string; lang: string; content: string } | null;
 }
 ```
@@ -175,6 +175,7 @@ interface FencePlugin {
 |-----------|------|-------------|
 | `content` | `string` | Raw, unescaped content of the code block |
 | `language` | `string` | Language identifier (empty string if none) |
+| `meta` | `{ fence: '$$' }` or absent | Only for a `$$` display math block (`display_math`, v1.3.8+), which arrives with language `math`. Absent for every fence |
 
 #### `render` Returns
 
@@ -428,7 +429,8 @@ quikdown('$$\n\\sum_{n=1}^{\\infty} \\frac{1}{n^2}\n$$', { display_math: true })
 
 - **Blocks** - `$$` on its own line, the TeX, then `$$` on its own line (or `$$TeX$$` alone on a line) is a fenced block with language `math`. The TeX keeps its line breaks.
 - **Plugins** - a `fence_plugin` receives the block as `render(tex, 'math', { fence: '$$' })`, so one plugin handles both `$$` blocks and ` ```math ` fences. The third argument is new and optional; a ` ```math ` fence is called with two arguments, as before.
-- **Blockquotes** - a block inside a blockquote works when every line, including both `$$` lines, carries the same `>` prefix. Display blocks inside list items stay text in this version.
+- **Blockquotes** - a block inside a blockquote works when every line, including both `$$` lines, carries the quote's `>` markers; spacing after a `>` does not matter.
+- **Boundaries** - a block cannot take in a code fence, and an empty or unclosed block stays text. When an opening `$$` finds no closing line, a later `$$` line can still open a block. Display blocks inside list items stay text in this version.
 
 The same options are accepted by `quikdown_ast` (and the JSON, YAML and AST → HTML modules): inline math is a `math_inline` node with the TeX in `value`, and a `$$` block is a `code_block` with `lang: 'math'` and `fence: '$$'`.
 
@@ -515,6 +517,7 @@ For tests, prefer asserting on fragments (`toContain('<strong class="quikdown-st
 | Unordered List | `-`, `*`, or `+` | `- Item` |
 | Ordered List | `1.`, `2.`, etc. | `1. Item` |
 | Table | Pipes and hyphens | `\|A\|B\|` |
+| Display math | `$$` lines | `$$\nx^2\n$$` (requires `display_math: true`) |
 
 ### Inline Elements
 
@@ -529,6 +532,7 @@ For tests, prefer asserting on fragments (`toContain('<strong class="quikdown-st
 | Line Break | Two spaces + newline | `Line  \nBreak` |
 | Reference Link | `[text][id]` | `[Google][goog]` (requires `reference_links: true`) |
 | Footnote | `[^id]` | `See[^1]` (requires `footnotes: true`) |
+| Inline math | `$…$` | `$E = mc^2$` (requires `inline_math: true`) |
 
 ## Error Handling
 
@@ -615,7 +619,8 @@ The minimums come from regex lookbehind (`(?<!…)`), which the parser uses for 
 |---------|------------|---------------|
 | Markdown to HTML | ✅ Yes | ✅ Yes |
 | HTML to Markdown | ❌ No | ✅ Yes |
-| Size (minified) | 21 KB | 27 KB |
+| Size (minified) | ~22 KB | ~30 KB |
+| Size (gzipped) | ~9 KB | ~11 KB |
 | `toMarkdown()` method | ❌ No | ✅ Yes |
 | data-qd attributes | Opt-in (`bidirectional: true`) | ✅ Always |
 | Use case | Standard parsing | WYSIWYG editors |

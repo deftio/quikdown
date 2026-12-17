@@ -3,7 +3,7 @@
  * updateBadges.js
  *
  * Rewrites README.md badges with current hard numbers from the build:
- *   - Bundle size     (from dist/quikdown.umd.min.js)
+ *   - Bundle size     (from dist/quikdown.umd.min.js), minified and gzipped
  *   - Code coverage   (from coverage/coverage-summary.json, emitted by Jest)
  *
  * Run after `npm test` (or as part of `npm test` itself) so the badge
@@ -11,6 +11,7 @@
  */
 
 import fs from 'fs';
+import zlib from 'zlib';
 import path from 'path';
 import { fileURLToPath } from 'url';
 
@@ -49,6 +50,18 @@ if (fs.existsSync(distPath)) {
             changes.push(`bundle size → ${sizeInKB}KB (replaced non-static badge)`);
         }
     }
+
+    // Gzipped size (level 9, as on the downloads page), in its own badge
+    // after the minified one
+    const gzInKB = (zlib.gzipSync(fs.readFileSync(distPath), { level: 9 }).length / 1024).toFixed(1);
+    const gzBadge = `[![Gzipped](https://img.shields.io/badge/gzipped-${gzInKB}KB-green.svg)](https://bundlephobia.com/package/quikdown)`;
+    const gzBadgeRe = /\[!\[Gzipped\]\([^)]*\)\]\([^)]*\)/;
+    if (gzBadgeRe.test(readme)) {
+        readme = readme.replace(gzBadgeRe, gzBadge);
+    } else {
+        readme = readme.replace(/(\[!\[Bundle Size\]\([^)]*\)\]\([^)]*\))/, `$1\n${gzBadge}`);
+    }
+    changes.push(`gzipped size → ${gzInKB}KB`);
 } else {
     console.warn('dist/quikdown.umd.min.js not found — skipping bundle badge');
 }

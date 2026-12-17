@@ -334,6 +334,29 @@ describe('dollar math in the editor (#61)', () => {
     });
 });
 
+describe('math through the editor bundle (it carries its own parser copy)', () => {
+    test('references, links, code and escapes with math on round-trip', async () => {
+        const doc = [
+            '# About $x$',
+            '',
+            'See [ref][$k$], [site](https://e.x/$p$) and $\\$5 + y$ or `$c$` \\$d\\$.',
+            '',
+            '    printf \'\\$5\' \\*',
+            '',
+            '[$k$]: https://example.com',
+        ].join('\n');
+        await make({ ...BOTH, reference_links: true, allowExternalFetch: false }, doc);
+        const preview = ed.previewPanel;
+        expect(preview.querySelector('a[href="https://example.com"]').textContent).toBe('ref');
+        expect(preview.querySelector('a[href="https://e.x/$p$"]')).not.toBeNull();
+        const sources = [...preview.querySelectorAll('span.quikdown-math')].map(el => el.getAttribute('data-qd-source'));
+        expect(sources).toContain('\\$5 + y');
+        expect(preview.querySelector('pre code').textContent).toBe("printf '\\$5' \\*");
+        ed.updateFromHTML();
+        expect(ed.getMarkdown()).toBe(doc);
+    });
+});
+
 describe('MathJax fetch policy', () => {
     const scripts = () => [...document.head.querySelectorAll('script')].filter(s => /mathjax/i.test(s.src));
     // Earlier tests may have left a loader script behind
@@ -351,5 +374,7 @@ describe('MathJax fetch policy', () => {
         await make({ display_math: true }, '$$\nx\n$$');
         expect(scripts()).toHaveLength(1);
         expect(window.MathJax.loader.load).toContain('ui/safe');
+        // The protocol list is set in full: MathJax's default also allows file:
+        expect(window.MathJax.options.safeOptions.safeProtocols).toEqual({ http: true, https: true, file: false, javascript: false, data: false });
     });
 });

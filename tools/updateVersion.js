@@ -31,6 +31,15 @@ export default quikdownVersion;`;
     await fs.writeFile(versionFilePath, versionFileContent, 'utf8');
 
     console.log(`Updated quikdown_version.js to version ${version}`);
+
+    // llms.txt states the version for AI tools; keep it in step
+    const llmsPath = path.join(__dirname, '../llms.txt');
+    const llms = await fs.readFile(llmsPath, 'utf8');
+    const updated = llms.replace(/^- Version: .*$/m, `- Version: ${version}`);
+    if (updated !== llms) {
+      await fs.writeFile(llmsPath, updated, 'utf8');
+      console.log(`Updated llms.txt to version ${version}`);
+    }
   } catch (error) {
     console.error('Error updating version:', error);
     process.exit(1);

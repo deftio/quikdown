@@ -20,7 +20,13 @@ if (typeof window !== 'undefined' && !window.MathJax) {
         options: {
             renderActions: { addMenu: [] },
             ignoreHtmlClass: 'tex2jax_ignore',
-            processHtmlClass: 'tex2jax_process'
+            processHtmlClass: 'tex2jax_process',
+            // ui/safe (bundled in mathjax_bundle.js): links TeX makes
+            // (\href) may only be http(s). MathJax's default list also
+            // allows file:, so it is set in full here.
+            safeOptions: {
+                safeProtocols: { http: true, https: true, file: false, javascript: false, data: false }
+            }
         },
         svg: {
             fontCache: 'none'  // self-contained SVGs (required for copy-rendered)

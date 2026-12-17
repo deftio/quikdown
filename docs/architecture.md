@@ -4,7 +4,7 @@
 
 quikdown is designed with these core principles:
 
-1. **Small & Fast** - Optimized for size (~21 KB minified, 8 KB gzipped) and performance
+1. **Small & Fast** - Optimized for size (~22 KB minified, ~9 KB gzipped) and performance
 2. **Secure by Default** - All HTML is escaped unless explicitly trusted
 3. **Zero Dependencies** - No external libraries required
 4. **Extensible** - Plugin system for custom rendering
@@ -21,7 +21,9 @@ combined with per-block inline formatting. The overall pipeline is:
 Input Markdown
     ↓
 Phase 1: Extract & Protect (Code blocks, inline code → §CB§ / §IC§ placeholders;
-         backslash escapes → §BE§; reference/footnote definitions collected)
+         $$ display math → §CB§ (display_math); backslash escapes → §BE§;
+         $…$ inline math → §MA§ (inline_math);
+         reference/footnote definitions collected)
     ↓
 Phase 1.5: Safe HTML Extraction (whitelist mode only — §HT§ placeholders)
     ↓
@@ -53,9 +55,11 @@ globally. This makes the parser easier to debug, extend, and reason about.
 Before any processing, we extract code blocks and inline code, replacing them with placeholders:
 
 - **Fenced code blocks** → `§CB0§`, `§CB1§`, etc.
+- **Display math blocks** (`display_math`) → `§CB§` too, as a block with lang `math` and fence `$$`, so `fence_plugin` handles them like a ` ```math ` fence. Blocks are found by a line scanner shared with `quikdown_bd` (`scanDisplayMath` in `quikdown_classify.js`). A block inside a blockquote keeps its `>` prefix on the placeholder line; a block cannot take in a fence placeholder.
 - **Inline code** → `§IC0§`, `§IC1§`, etc.
+- **Inline math** (`inline_math`) → `§MA0§`, `§MA1§`, etc. This runs after inline code, so a span that would take in a code span is not math. Ranges that are link destinations, bare URLs (as the autolink rule finds them) or, with HTML allowed, HTML tags are skipped, so a `$` in a URL is never math. `\$` becomes a `§BE§` escape first, so it cannot open or close a span.
 
-This prevents code content from being processed as markdown and ensures special characters remain intact.
+This prevents code and math content from being processed as markdown and ensures special characters remain intact.
 
 ### Phase 1.5: Safe HTML Extraction (Whitelist Mode)
 
@@ -153,14 +157,25 @@ block boundaries.
 ### Phase 4: Restore Protected Content
 
 Replace placeholders with rendered HTML: `§CB0§` → `<pre><code>…</code></pre>`
-(or fence-plugin output), `§IC0§` → `<code>…</code>`, and `§BE0§` → the escaped
-character.
+(or fence-plugin output), `§IC0§` → `<code>…</code>`, `§BE0§` → the escaped
+character, and `§MA0§` → `<span class="quikdown-math">\(…\)</span>` with the TeX
+HTML-escaped. A `§MA§` that ended up inside an indented code block or a tag
+attribute (image alt text) is restored as its source text instead, so code stays
+code and no span lands inside an attribute.
+
+Each kind of placeholder is put back with one pass over the HTML, so restoring
+is linear in the number of placeholders. Fence plugins are still called once per
+block, in document order, before that pass.
+
+A `§` in the input is held as a private-use character the input does not
+contain until the end of the parse, then put back. Text such as `§CB0§` written
+by the user therefore stays text, and fence plugins see the code as written.
 
 ## Key Design Decisions
 
 ### Why Line Scanning Instead of Full AST?
 
-1. **Size** — No separate tokenizer/AST/renderer layers (~21 KB minified)
+1. **Size** — No separate tokenizer/AST/renderer layers (~22 KB minified, ~9 KB gzipped)
 2. **Speed** — Each line is classified once; inline formatting per-block
 3. **Simplicity** — Easy to add a new block type (add a branch in the scanner)
 4. **Good enough** — Handles 95%+ of real-world markdown used in chat/LLM output
@@ -292,7 +307,7 @@ See [Security Guide](security.md) for the full static analysis status table.
 
 - Full CommonMark specification
 - HTML blocks in the default mode (security); they are supported when `allow_unsafe_html` is `true` or a whitelist
-- Reference-style links and footnotes are off by default (`reference_links: true`, `footnotes: true` turn them on)
+- Reference-style links, footnotes and dollar math are off by default (`reference_links`, `footnotes`, `inline_math`, `display_math` turn them on). `$$` blocks inside list items stay text
 - Definition lists (uncommon)
 - Nested blockquotes with different markers
 

@@ -83,7 +83,7 @@ npm run lint               # Run ESLint (includes security plugin)
 
 The core parser (`src/quikdown.js`) processes markdown in four phases:
 
-1. **Phase 1 - Extract & Protect:** Scan for fenced code blocks (``` / ~~~) and inline code spans. Replace with placeholders (`§CB§`, `§IC§`) to prevent markdown processing inside code.
+1. **Phase 1 - Extract & Protect:** Scan for fenced code blocks (``` / ~~~) and inline code spans. Replace with placeholders (`§CB§`, `§IC§`) to prevent markdown processing inside code. With `display_math`, `$$` blocks become `§CB§` blocks with lang `math`; with `inline_math`, `\$` becomes a `§BE§` escape and `$…$` spans `§MA§` placeholders, restored as math spans at the end (or as source text inside indented code and attributes).
 
 2. **Phase 2 - HTML Escaping:** Escape `&`, `<`, `>`, `"`, `'` to prevent XSS. Skipped when `allow_unsafe_html` is true. An optional sub-phase handles safe HTML whitelisting.
 
@@ -138,6 +138,9 @@ const html = quikdown('# Hello **world**');
 - `heading_ids` (boolean, default: false) - Add `id` attributes to headings based on their text content
 - `reference_links` (boolean, default: false) - Enable reference-style links `[text][id]` with definitions `[id]: url`
 - `footnotes` (boolean, default: false) - Enable footnotes `[^id]` with definitions `[^id]: text`
+- `inline_math` (boolean, default: false) - `$TeX$` becomes `<span class="quikdown-math">\(TeX\)</span>`. Prices ("$5 and $10") and mid-sentence `$$…$$` stay text; `\$` is a literal dollar. Not looked for in code, link destinations, URLs or HTML tags
+- `display_math` (boolean, default: false) - a `$$` block (own lines, or `$$TeX$$` alone on a line) becomes a fenced block with lang `math`; `fence_plugin.render` gets `(tex, 'math', { fence: '$$' })`
+- `decode_entities` (boolean, default: true) - Show character references such as `&copy;` as the character
 
 **Static methods:**
 - `quikdown.emitStyles(prefix?, theme?)` - Generate CSS string ('light' or 'dark' theme)
@@ -213,10 +216,12 @@ Handlers are called as `(code, lang, info)`. `lang` is the first word of the fen
 
 ### Build Variants
 
-| Variant | Size | Use Case |
-|---------|------|----------|
-| Regular (`quikdown_edit.*`) | ~128 KB | Standard use. Fence libs lazy-loaded from CDN. |
-| Standalone (`quikdown_edit_standalone.*`) | ~10.7 MB (~3.0 MB gzipped) | Offline / Tauri / PWA. All fence libs pre-bundled. |
+| Variant | Minified | Gzipped | Use Case |
+|---------|----------|---------|----------|
+| Regular (`quikdown_edit.*`) | ~141 KB | ~40 KB | Standard use. Fence libs lazy-loaded from CDN. |
+| Standalone (`quikdown_edit_standalone.*`) | ~10.2 MB | ~2.9 MB | Offline / Tauri / PWA. All fence libs pre-bundled. |
+
+The core parser is ~22 KB minified (~9 KB gzipped) and `quikdown_bd` ~30 KB (~11 KB gzipped). `npm run sizes` prints every bundle.
 
 The standalone bundles Highlight.js (12 languages), Mermaid, DOMPurify, Leaflet, Three.js, ABCJS, Vega, Vega-Lite, Vega-Embed, and MathJax. Both variants have the identical API.
 
@@ -267,6 +272,8 @@ const editor = new QuikdownEditor('#container', { mode: 'split' });
 | `allowUnsafeHTML` | boolean\|'limited' | `false` | HTML passthrough |
 | `reference_links` | boolean | `false` | Enable reference-style links `[text][id]` |
 | `footnotes` | boolean | `false` | Enable footnotes `[^id]` |
+| `inline_math` | boolean | `false` | Inline `$…$` math, typeset with MathJax |
+| `display_math` | boolean | `false` | `$$` display math blocks, typeset with MathJax; line breaks kept |
 | `debounceDelay` | number | `20` | Preview update delay (ms) |
 | `undoStackSize` | number | `100` | Max undo states |
 | `enableComplexFences` | boolean | `true` | Built-in fence rendering |
@@ -291,7 +298,9 @@ const editor = new QuikdownEditor('#container', { mode: 'split' });
 
 **Content:** `getMarkdown()`, `setMarkdown(md, { history?: 'keep'|'reset'|'push', source? })`, `getHTML()`, `flush()`, `.markdown` (getter/setter), `.html` (getter)
 
-**View:** `setMode(mode)`, `getMode()`, `.mode` (getter), `setSplitPane(pane)`, `getSplitPane()`, `setLineNumbers(bool)`, `getLineNumbers()`, `setTheme(theme)`, `getTheme()`, `setLazyLinefeeds(bool)`, `getLazyLinefeeds()`, `setDebounceDelay(ms)`, `getDebounceDelay()`, `setAllowUnsafeHTML(mode)`, `getAllowUnsafeHTML()`, `cycleAllowUnsafeHTML()`
+**View:** `setMode(mode)`, `getMode()`, `.mode` (getter), `setSplitPane(pane)`, `getSplitPane()`, `setLineNumbers(bool)`, `getLineNumbers()`, `setTheme(theme)`, `getTheme()`, `setLazyLinefeeds(bool)`, `getLazyLinefeeds()`, `setFootnotes(bool)`, `getFootnotes()`, `setReferenceLinks(bool)`, `getReferenceLinks()`, `setInlineMath(bool)`, `getInlineMath()`, `setDisplayMath(bool)`, `getDisplayMath()`, `setDebounceDelay(ms)`, `getDebounceDelay()`, `setAllowUnsafeHTML(mode)`, `getAllowUnsafeHTML()`, `cycleAllowUnsafeHTML()`
+
+The rendering-option setters (`setFootnotes`, `setReferenceLinks`, `setInlineMath`, `setDisplayMath`) apply a pending edit first under the old settings, then re-render. The change is not an edit: no undo entry, no `onChange`. `setLazyLinefeeds` and `setAllowUnsafeHTML` predate them and still call `onChange`.
 
 **Undo/Redo:** `undo()`, `redo()`, `canUndo()`, `canRedo()`, `clearHistory()`, `getHistory()`, `setHistory(state)`
 
@@ -334,7 +343,7 @@ const html = quikdown_bd('# Hello **world**');
 const md = quikdown_bd.toMarkdown(html);
 ```
 
-Uses `data-qd` attributes embedded during forward conversion. Supports roundtrip for: headings, bold, italic, strikethrough, links, images, code blocks, tables, blockquotes, lists, horizontal rules.
+Uses `data-qd` attributes embedded during forward conversion. Supports roundtrip for: headings, bold, italic, strikethrough, links, images, code blocks, tables, blockquotes, lists, horizontal rules, reference links, footnotes, and `$…$` / `$$` math. Pass `toMarkdown` the same `inline_math` / `display_math` used to render, so text dollars that would read back as math are written escaped.
 
 ## AST / JSON / YAML
 
@@ -350,7 +359,7 @@ const yaml = quikdown_yaml('# Heading');
 
 `code_block` has `lang` (first word of the info string) and `meta` (the rest, only when present).
 
-Node types: `document`, `heading`, `paragraph`, `code_block`, `blockquote`, `list`, `list_item`, `table`, `hr`, `text`, `strong`, `em`, `del`, `code`, `link`, `image`, `br`.
+Node types: `document`, `heading`, `paragraph`, `code_block`, `blockquote`, `list`, `list_item`, `table`, `hr`, `text`, `strong`, `em`, `del`, `code`, `link`, `image`, `br`, and with `inline_math` `math_inline` (TeX in `value`). With `display_math` a `$$` block is a `code_block` with `lang: 'math'` and `fence: '$$'`.
 
 ## Styling
 
@@ -369,6 +378,7 @@ Set `inline_styles: true` to embed styles directly in HTML elements. Useful for 
 - **No dynamic RegExp:** All patterns are static; verified free of ReDoS
 - **ESLint security plugin:** Enforced at error level with zero findings
 - **Zero dependencies:** No supply chain risk
+- **Math:** TeX is HTML-escaped like code. The editor runs MathJax with `ui/safe`; with `allowExternalFetch: false` it never fetches MathJax from a CDN
 - **Controlled HTML passthrough:** `allow_unsafe_html` accepts `false` (default), `true`, a tag whitelist array, or a tag whitelist object. `QuikdownEditor.SAFE_HTML_TAGS` provides a curated whitelist.
 
 ## Testing

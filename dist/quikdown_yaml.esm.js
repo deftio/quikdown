@@ -1,6 +1,6 @@
 /**
  * quikdown_yaml - YAML Markdown Parser
- * @version 1.3.7
+ * @version 1.3.8
  * @license BSD-2-Clause
  * @copyright DeftIO 2025
  */
@@ -13,7 +13,7 @@
  */
 
 // Version will be injected at build time
-const quikdownVersion$1 = '1.3.7';
+const quikdownVersion$1 = '1.3.8';
 
 // Safety limit to prevent infinite loops in list parsing
 const MAX_LOOP_ITERATIONS = 1000;
@@ -265,6 +265,8 @@ function matchMathBlock(lines, i) {
     }
     if (!/^\$\$[ \t]*$/.test(lines[i])) return null;
     for (let j = i + 1; j < lines.length; j++) {
+        // A block cannot take in a code fence, as in quikdown
+        if (/^(```|~~~)/.test(lines[j])) return null;
         if (/^\$\$[ \t]*$/.test(lines[j])) {
             const content = lines.slice(i + 1, j).join('\n').trim();
             return content ? { content, nextIndex: j + 1 } : null;
@@ -551,6 +553,39 @@ function matchAt(pattern, text, index) {
 }
 
 /**
+ * `text` with each inline math span (and code span, which is kept) as
+ * quikdown finds it, the math replaced by § characters of the same length.
+ * Emphasis is matched on this copy, so a * or _ inside TeX cannot open or
+ * close emphasis, as quikdown sets math aside before its inline pass.
+ */
+function maskMath(text) {
+    let out = '';
+    let k = 0;
+    while (k < text.length) {
+        const code = text[k] === '`' ? matchAt(INLINE_CODE, text, k) : null;
+        if (code) {
+            out += code[0];
+            k += code[0].length;
+            continue;
+        }
+        if (text[k] === '\\' && text[k + 1] === '$') {
+            out += '\\$';
+            k += 2;
+            continue;
+        }
+        const math = text[k] === '$' ? matchInlineMath(text, k) : null;
+        if (math) {
+            out += '§'.repeat(math.end - k);
+            k = math.end;
+            continue;
+        }
+        out += text[k];
+        k++;
+    }
+    return out;
+}
+
+/**
  * Parse inline elements.
  *
  * The scanner walks the text by index. The lookups that would otherwise
@@ -562,6 +597,9 @@ function parseInline(text, options) {
 
     const nodes = [];
     let pos = 0;
+    // Delimiters of emphasis, bold and strikethrough are matched on a copy
+    // with math masked out; their content is taken from `text`
+    const masked = options.inline_math && text.includes('$') ? maskMath(text) : text;
     // Cached forward lookups; -2 = not searched yet, -1 = none left.
     let newlineAt = -2;      // next '\n' at or after pos
     let bracketAt = -2;      // next ']' after the last '[' looked at
@@ -589,8 +627,8 @@ function parseInline(text, options) {
     const hasUnderscoreCloser = (open) => {
         if (underscoreAt !== -1 && underscoreAt < open + 2) {
             underscoreAt = -1;
-            for (let k = text.indexOf('_', open + 2); k !== -1; k = text.indexOf('_', k + 1)) {
-                if (!/[\s_]/.test(text[k - 1]) && !/[A-Za-z0-9_]/.test(text[k + 1] || '')) {
+            for (let k = masked.indexOf('_', open + 2); k !== -1; k = masked.indexOf('_', k + 1)) {
+                if (!/[\s_]/.test(masked[k - 1]) && !/[A-Za-z0-9_]/.test(masked[k + 1] || '')) {
                     underscoreAt = k;
                     break;
                 }
@@ -675,22 +713,22 @@ function parseInline(text, options) {
         }
 
         // Bold: **text** or __text__
-        const boldMatch = matchAt(INLINE_BOLD, text, pos);
+        const boldMatch = matchAt(INLINE_BOLD, masked, pos);
         if (boldMatch) {
             nodes.push({
                 type: 'strong',
-                children: parseInlineContent(boldMatch[2], options)
+                children: parseInlineContent(text.slice(pos + 2, pos + boldMatch[0].length - 2), options)
             });
             pos += boldMatch[0].length;
             continue;
         }
 
         // Strikethrough: ~~text~~
-        const strikeMatch = matchAt(INLINE_STRIKE, text, pos);
+        const strikeMatch = matchAt(INLINE_STRIKE, masked, pos);
         if (strikeMatch) {
             nodes.push({
                 type: 'del',
-                children: parseInlineContent(strikeMatch[1], options)
+                children: parseInlineContent(text.slice(pos + 2, pos + strikeMatch[0].length - 2), options)
             });
             pos += strikeMatch[0].length;
             continue;
@@ -699,12 +737,12 @@ function parseInline(text, options) {
         // Italic: *text* or _text_. Single underscores require word boundaries
         // so identifiers like snake_case_variable stay plain text.
         const canOpenUnderscore = ch === '_' && !/[A-Za-z0-9_]/.test(text[pos - 1] || '');
-        const emMatch = matchAt(INLINE_EM_STAR, text, pos)
-            || (canOpenUnderscore && hasUnderscoreCloser(pos) && matchAt(INLINE_EM_UNDERSCORE, text, pos));
+        const emMatch = matchAt(INLINE_EM_STAR, masked, pos)
+            || (canOpenUnderscore && hasUnderscoreCloser(pos) && matchAt(INLINE_EM_UNDERSCORE, masked, pos));
         if (emMatch) {
             nodes.push({
                 type: 'em',
-                children: parseInlineContent(emMatch[1], options)
+                children: parseInlineContent(text.slice(pos + 1, pos + emMatch[0].length - 1), options)
             });
             pos += emMatch[0].length;
             continue;
@@ -796,7 +834,7 @@ if (typeof window !== 'undefined') {
 
 
 // Version will be injected at build time
-const quikdownVersion = '1.3.7';
+const quikdownVersion = '1.3.8';
 
 /**
  * Convert markdown to YAML

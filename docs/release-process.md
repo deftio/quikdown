@@ -59,11 +59,13 @@ git pull
 git checkout -b feature/your-change-name
 ```
 
-### 2. Make changes, bump version
+### 2. Bump the version, then make changes
+
+Bump first, on the new branch, before any other change. Builds, badges, site pages and CI checks all read the version, so work done on the old number collides with the published release.
 
 ```bash
-# Make your changes, then bump the version
 npm version patch --no-git-tag-version   # or minor / major
+npm run updateVersion
 
 # Day-to-day dev (no standalone build)
 npm run build
@@ -170,7 +172,7 @@ git commit --no-verify -m "wip: temporary"
 
 ### Standalone (offline) editor
 
-The **`quikdown_edit_standalone`** bundle (~10.7 MB / ~3.0 MB gzipped) ships on every release for air-gapped deployments. It is **not** part of the normal debug cycle.
+The **`quikdown_edit_standalone`** bundle (~10.2 MB minified / ~2.9 MB gzipped) ships on every release for air-gapped deployments. It is **not** part of the normal debug cycle.
 
 | Check | Command |
 |-------|---------|

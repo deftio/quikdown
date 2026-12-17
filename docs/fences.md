@@ -188,7 +188,7 @@ d &= e + f
 - Content is treated as **display math** (block, centered). Multi-line content is collapsed to one line before typesetting; use `\begin{align}…\end{align}` for aligned equations.
 - Backslashes must be written normally in markdown (e.g. `\frac`, not `\\frac` unless you need a literal backslash).
 - Inline `$…$` math and `$$` blocks are parsed when the `inline_math` and `display_math` options are on (v1.3.8+, off by default). A `$$` block renders through this same `math` fence path, keeping its line breaks; inline math is typeset by MathJax in the preview. See the parser's [`inline_math` and `display_math` options](api-reference.md#inline_math-and-display_math-options).
-- MathJax runs with its `ui/safe` extension: `\href` only makes `http`, `https` and `mailto` links, and TeX cannot set unsafe classes, ids or styles. With `allowExternalFetch: false` the regular editor never fetches MathJax; it uses one already on the page, and the standalone bundle has it built in.
+- MathJax runs with its `ui/safe` extension: `\href` only makes `http` and `https` links, and TeX cannot set unsafe classes, ids or styles. With `allowExternalFetch: false` the regular editor never fetches MathJax; it uses one already on the page, and the standalone bundle has it built in.
 - First render may briefly show raw LaTeX until MathJax finishes (especially in standalone).
 
 ---

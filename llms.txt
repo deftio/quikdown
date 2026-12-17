@@ -4,10 +4,10 @@
 
 quikdown is a zero-dependency markdown parser for browser and Node.js. It converts markdown to HTML with security by default, supports bidirectional HTML-to-markdown roundtrip, ships an editor component (including headless mode), and provides structured output as AST, JSON, or YAML.
 
-- Version: 1.3.2
+- Version: 1.3.8
 - License: BSD-2-Clause
 - Repository: https://github.com/deftio/quikdown
-- Bundle size: ~17.7 KB minified (core parser), ~127.5 KB (editor), ~10.7 MB / ~3.0 MB gzipped (standalone editor with all fence libraries)
+- Bundle size, minified / gzipped: ~22 KB / ~9 KB (core parser), ~30 KB / ~11 KB (bidirectional), ~141 KB / ~40 KB (editor), ~10.2 MB / ~2.9 MB (standalone editor with all fence libraries). `npm run sizes` prints current figures.
 - Test coverage: 99.9%
 - Zero runtime dependencies
 - TypeScript definitions included
@@ -16,17 +16,17 @@ quikdown is a zero-dependency markdown parser for browser and Node.js. It conver
 
 quikdown ships nine modules, each available as ESM, UMD, and/or CommonJS:
 
-| Module | Import Path | Purpose | Minified Size |
-|--------|-------------|---------|---------------|
-| quikdown | `quikdown` | Core markdown-to-HTML parser | ~17.7 KB |
-| quikdown_bd | `quikdown/bd` | Bidirectional HTML-to-markdown roundtrip | ~23.4 KB |
-| quikdown_edit | `quikdown/edit` | Drop-in editor with toolbar, preview, undo/redo, formatting and selection API | ~127.5 KB |
-| quikdown_edit_standalone | `quikdown/edit-standalone` (ESM and UMD only) | Editor with all fence libraries pre-bundled | ~10.7 MB |
-| quikdown_ast | `quikdown/ast` | Markdown to Abstract Syntax Tree | small |
-| quikdown_json | `quikdown/json` | Markdown to JSON string | small |
-| quikdown_yaml | `quikdown/yaml` | Markdown to YAML string | small |
-| quikdown_ast_html | `quikdown/ast-html` | Render AST back to HTML | small |
-| quikdown_mcp | `quikdown/mcp` | MCP server — AI agent tool integration (JSON-RPC 2.0 over stdio) | small |
+| Module | Import Path | Purpose | Minified | Gzipped |
+|--------|-------------|---------|----------|---------|
+| quikdown | `quikdown` | Core markdown-to-HTML parser | ~22 KB | ~9 KB |
+| quikdown_bd | `quikdown/bd` | Bidirectional HTML-to-markdown roundtrip | ~30 KB | ~11 KB |
+| quikdown_edit | `quikdown/edit` | Drop-in editor with toolbar, preview, undo/redo, formatting and selection API | ~141 KB | ~40 KB |
+| quikdown_edit_standalone | `quikdown/edit-standalone` (ESM and UMD only) | Editor with all fence libraries pre-bundled | ~10.2 MB | ~2.9 MB |
+| quikdown_ast | `quikdown/ast` | Markdown to Abstract Syntax Tree | ~8 KB | ~3 KB |
+| quikdown_json | `quikdown/json` | Markdown to JSON string | ~9 KB | ~3 KB |
+| quikdown_yaml | `quikdown/yaml` | Markdown to YAML string | ~10 KB | ~4 KB |
+| quikdown_ast_html | `quikdown/ast-html` | Render AST back to HTML | ~17 KB | ~6 KB |
+| quikdown_mcp | `quikdown/mcp` | MCP server — AI agent tool integration (JSON-RPC 2.0 over stdio) | ~27 KB (not minified) | ~6 KB |
 
 ## Installation
 
@@ -92,6 +92,9 @@ Converts a markdown string to HTML.
   - `heading_ids` (boolean, default: false) - Add `id` attributes to headings based on their text content
   - `reference_links` (boolean, default: false) - Enable reference-style links `[text][id]` with definitions `[id]: url`
   - `footnotes` (boolean, default: false) - Enable footnotes `[^id]` with definitions `[^id]: text`
+  - `inline_math` (boolean, default: false) - `$TeX$` becomes `<span class="quikdown-math">\(TeX\)</span>` for MathJax or KaTeX. The opening `$` is not followed by whitespace; the closing `$` is not preceded by whitespace or followed by a digit, so "$5 and $10" stays text. `$$…$$` inside a sentence stays text. `\$` is a literal dollar. Not looked for in code, link destinations, URLs or HTML tags.
+  - `display_math` (boolean, default: false) - `$$` on its own line, the TeX, then `$$` on its own line (or `$$TeX$$` alone on a line) becomes a fenced block with lang `math`; `fence_plugin.render` receives `(tex, 'math', { fence: '$$' })`. Works inside blockquotes; stays text inside list items.
+  - `decode_entities` (boolean, default: true) - Show character references such as `&copy;` as the character
 
 **Returns:** HTML string
 
@@ -135,10 +138,10 @@ const md = quikdown_bd.toMarkdown(html);
 ### quikdown_bd.toMarkdown(htmlOrElement, options?)
 
 - `htmlOrElement` (string | HTMLElement) - HTML to convert
-- `options` (object, optional) - `{ fence_plugin }` for custom reverse handlers
+- `options` (object, optional) - `{ fence_plugin }` for custom reverse handlers; pass the `inline_math` and `display_math` used to render, so text dollars that would read back as math are escaped (`\$`)
 - Returns: Markdown string
 
-Supported roundtrip elements: headings, bold, italic, strikethrough, links, images, code blocks (with language), tables, blockquotes, lists, horizontal rules.
+Supported roundtrip elements: headings, bold, italic, strikethrough, links, images, code blocks (with language), tables, blockquotes, lists, horizontal rules, reference links, footnotes, and `$…$` / `$$` math.
 
 ---
 
@@ -150,11 +153,11 @@ QuikdownEditor is a drop-in markdown editing component with source/split/preview
 
 | Build | Files | Size | When to Use |
 |-------|-------|------|-------------|
-| **Regular** | `quikdown_edit.esm.min.js`, `.umd.min.js`, `.cjs` | ~127.5 KB | Standard use. Fence libraries lazy-loaded from CDN on first encounter. |
-| **Standalone** | `quikdown_edit_standalone.esm.min.js`, `.umd.min.js` | ~10.7 MB | Offline / air-gapped / Electron / PWA. All fence libraries pre-bundled. No network calls. |
+| **Regular** | `quikdown_edit.esm.min.js`, `.umd.min.js`, `.cjs` | ~141 KB (~40 KB gzipped) | Standard use. Fence libraries lazy-loaded from CDN on first encounter. |
+| **Standalone** | `quikdown_edit_standalone.esm.min.js`, `.umd.min.js` | ~10.2 MB (~2.9 MB gzipped) | Offline / air-gapped / Electron / PWA. All fence libraries pre-bundled. No network calls. |
 | **TypeScript** | `quikdown_edit.d.ts`, `quikdown_edit_standalone.d.ts` | 12 KB | Type definitions for the editor's public API. |
 
-**Regular vs. Standalone:** The regular editor is ~127.5 KB and lazy-loads fence libraries (Highlight.js, Mermaid, MathJax, Leaflet, Three.js, ABCJS, Vega) from CDN when a fence block is first encountered. The standalone editor bundles all libraries for instant offline rendering (~10.7 MB, ~3.0 MB gzipped). Both have the exact same API.
+**Regular vs. Standalone:** The regular editor is ~141 KB (~40 KB gzipped) and lazy-loads fence libraries (Highlight.js, Mermaid, MathJax, Leaflet, Three.js, ABCJS, Vega) from CDN when a fence block is first encountered. The standalone editor bundles all libraries for instant offline rendering (~10.2 MB, ~2.9 MB gzipped). Both have the exact same API.
 
 **Standalone bundles:** Highlight.js (core + 12 languages: JS, TS, Python, Java, C, C++, CSS, HTML/XML, JSON, Bash, Shell, SQL), Mermaid, DOMPurify, Leaflet, Three.js, ABCJS, Vega, Vega-Lite, Vega-Embed, and MathJax.
 
@@ -246,6 +249,8 @@ const fixed = QuikdownEditor.convertLazyLinefeeds(rawMarkdown);
 | `allowUnsafeHTML` | boolean\|'limited' | `false` | HTML passthrough mode |
 | `reference_links` | boolean | `false` | Enable reference-style links `[text][id]` |
 | `footnotes` | boolean | `false` | Enable footnotes `[^id]` |
+| `inline_math` | boolean | `false` | Inline `$…$` math, typeset with MathJax (v1.3.8+) |
+| `display_math` | boolean | `false` | `$$` display math blocks, typeset with MathJax; line breaks kept (v1.3.8+) |
 | `debounceDelay` | number | `20` | Milliseconds before updating preview |
 | `undoStackSize` | number | `100` | Maximum undo states |
 | `enableComplexFences` | boolean | `true` | Enable built-in fence rendering (mermaid, math, csv, etc.) |
@@ -287,6 +292,7 @@ const fixed = QuikdownEditor.convertLazyLinefeeds(rawMarkdown);
 - `getTheme(): 'light' | 'dark' | 'auto'`
 - `setLazyLinefeeds(enabled: boolean): void`
 - `getLazyLinefeeds(): boolean`
+- `setFootnotes(enabled)`, `getFootnotes()`, `setReferenceLinks(enabled)`, `getReferenceLinks()`, `setInlineMath(enabled)`, `getInlineMath()`, `setDisplayMath(enabled)`, `getDisplayMath()` (v1.3.8+) - change a rendering option at runtime. A pending edit is applied first under the old settings; the change itself does not touch undo history or call `onChange`
 - `setDebounceDelay(delay: number): void`
 - `getDebounceDelay(): number`
 
@@ -455,7 +461,7 @@ const html = quikdown(md, {
 });
 ```
 
-`render(code, language)` receives raw code content (unescaped) and the whole fence info string, trimmed (`"js run #a"` for ```` ```js run #a ````; the first word is the language). Return HTML for custom rendering, or `undefined` for default output. The optional `reverse(element)` function supports bidirectional conversion.
+`render(code, language)` receives raw code content (unescaped) and the whole fence info string, trimmed (`"js run #a"` for ```` ```js run #a ````; the first word is the language). With `display_math`, a `$$` block arrives as `render(tex, 'math', { fence: '$$' })`; the third argument is only passed for `$$` blocks. Return HTML for custom rendering, or `undefined` for default output. The optional `reverse(element)` function supports bidirectional conversion.
 
 ### Editor: Built-in Fence Types
 
@@ -588,7 +594,7 @@ const yaml = quikdown_yaml('# Heading\n\nParagraph');
 
 `code_block` nodes have `lang` (first word of the info string, or null) and, when the info string has more words, `meta` (the rest).
 
-AST node types: `document`, `heading`, `paragraph`, `code_block`, `blockquote`, `list`, `list_item`, `table`, `hr`, `text`, `strong`, `em`, `del`, `code`, `link`, `image`, `br`.
+AST node types: `document`, `heading`, `paragraph`, `code_block`, `blockquote`, `list`, `list_item`, `table`, `hr`, `text`, `strong`, `em`, `del`, `code`, `link`, `image`, `br`, and with `inline_math` `math_inline` (TeX in `value`). With `display_math` a `$$` block is a `code_block` with `lang: 'math'` and `fence: '$$'`.
 
 ---
 
@@ -625,6 +631,7 @@ XSS protection is enabled by default:
 - No dynamic RegExp construction; all patterns verified free of ReDoS
 - ESLint security plugin enforced at error level with zero findings
 - Zero runtime dependencies eliminates supply chain risk
+- Math TeX is HTML-escaped like code. The editor runs MathJax with its `ui/safe` extension (`\href` only makes http and https links); with `allowExternalFetch: false` it never fetches MathJax from a CDN
 
 To selectively allow HTML:
 
@@ -640,7 +647,7 @@ quikdown(md, { allow_unsafe_html: true }); // Only for fully trusted content
 
 Text formatting (bold, italic, strikethrough, inline code), headings (h1-h6), unordered/ordered/task lists, links, auto-linked URLs, images, fenced code blocks with language tags, tables with column alignment, blockquotes, horizontal rules, line breaks.
 
-**Opt-in features (off by default):** reference-style links (`reference_links: true`), footnotes (`footnotes: true`).
+**Opt-in features (off by default):** heading ids (`heading_ids: true`), reference-style links (`reference_links: true`), footnotes (`footnotes: true`), inline math (`inline_math: true`), display math blocks (`display_math: true`).
 
 **Intentionally omitted for security and simplicity:** definition lists, raw HTML blocks (available via fence plugins instead).
 
@@ -716,11 +723,11 @@ dist/
   quikdown.d.ts                          # Core parser - TypeScript defs
   quikdown.light.css / .dark.css         # Theme stylesheets
   quikdown_bd.*                          # Bidirectional (ESM, UMD, CJS, d.ts)
-  quikdown_edit.esm.min.js              # Editor - ES Module (~127.5 KB)
-  quikdown_edit.umd.min.js              # Editor - UMD (~127.5 KB)
+  quikdown_edit.esm.min.js              # Editor - ES Module (~141 KB, ~40 KB gzipped)
+  quikdown_edit.umd.min.js              # Editor - UMD (~141 KB, ~40 KB gzipped)
   quikdown_edit.cjs                      # Editor - CommonJS
   quikdown_edit.d.ts                     # Editor - TypeScript defs
-  quikdown_edit_standalone.esm.min.js   # Standalone editor (~10.7 MB)
+  quikdown_edit_standalone.esm.min.js   # Standalone editor (~10.2 MB, ~2.9 MB gzipped)
   quikdown_edit_standalone.umd.min.js   # Standalone editor - UMD
   quikdown_edit_standalone.d.ts         # Standalone editor - TypeScript defs
   quikdown_ast.*                         # AST parser (all formats)

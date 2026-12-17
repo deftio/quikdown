@@ -203,12 +203,24 @@ test.describe('Standalone editor, issues #59 and #61', () => {
         const preview = page.locator('#second-editor .qde-preview');
         await expect(preview.locator('span.quikdown-math mjx-container svg')).toHaveCount(2, { timeout: 20000 });
 
-        // ui/safe is attached to the document with its default policy
+        // ui/safe is attached to the document with its default policy and
+        // quikdown's protocol list: http(s) only
         const safe = await page.evaluate(() => {
             const doc = window.MathJax.startup.document;
-            return { attached: typeof doc.safe === 'object', allow: doc.options.safeOptions.allow };
+            const filterURL = (url) => doc.safe.filterMethods.filterURL(doc.safe, url);
+            return {
+                attached: typeof doc.safe === 'object',
+                allow: doc.options.safeOptions.allow,
+                protocols: doc.options.safeOptions.safeProtocols,
+                urls: ['https://e.x', 'http://e.x', 'file:///etc/hosts', 'mailto:a@e.x', 'javascript:alert(1)', 'data:text/html,x'].map(filterURL),
+            };
         });
-        expect(safe).toEqual({ attached: true, allow: { URLs: 'safe', classes: 'safe', cssIDs: 'safe', styles: 'safe' } });
+        expect(safe).toEqual({
+            attached: true,
+            allow: { URLs: 'safe', classes: 'safe', cssIDs: 'safe', styles: 'safe' },
+            protocols: { http: true, https: true, file: false, javascript: false, data: false },
+            urls: ['https://e.x', 'http://e.x', null, null, null, null],
+        });
 
         // A $$ block keeps its line breaks: the % comment ends at its line, so "d" is typeset
         await page.evaluate(() => window.secondEditor.setMarkdown('$$\na = b % note\n+ d\n$$'));

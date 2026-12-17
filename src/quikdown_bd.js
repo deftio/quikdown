@@ -7,6 +7,7 @@
  */
 
 import quikdown from './quikdown.js';
+import { quotePrefix, scanDisplayMath, fenceOpen, isFenceClose, pickMarker } from './quikdown_classify.js';
 
 /**
  * Create bidirectional version by extending quikdown
@@ -42,28 +43,71 @@ function escapeMarkdownText(text, escapeTags) {
 
 /**
  * A fenced block in markdown. "$$" is a display math block (display_math
- * option): it has no language after the opening marker.
+ * option): it has no language after the opening marker. A fence of only
+ * whitespace is an indented code block's indent.
  */
 function fencedBlock(fence, lang, content) {
     if (fence === '$$') return `$$\n${content}\n$$\n\n`;
+    // An indented code block records its indent ("    " or a tab) as the
+    // fence: indent every line by it, as written
+    if (!fence.trim()) {
+        return content.split('\n').map(line => (line ? fence + line : line)).join('\n') + '\n\n';
+    }
     return `${fence}${lang}\n${content}\n${fence}\n\n`;
 }
 
 /**
  * Inline math as the parser reads it (inline_math option). With that
- * option, a dollar from text is written as a placeholder character while
- * the document is walked; once the whole line is known, a dollar that
- * would read back as a math delimiter is escaped (\$), so text stays
- * text. Dollars from math spans are real and stay as they are.
+ * option, a dollar from text is written as a marker character while the
+ * document is walked; once the whole markdown is known, a text dollar
+ * that would read back as a math delimiter is escaped (\$), so text stays
+ * text. Dollars from math spans are real and stay as they are. The marker
+ * is a private-use character that does not occur in the document, so no
+ * character of the user's text is reserved.
  */
 // eslint-disable-next-line security/detect-unsafe-regex -- linear: content cannot contain $, so each start scans to the next $ or newline once
 const INLINE_MATH = /(?<!\$)\$([^\s$](?:[^\n$]*[^\s$])?)\$(?![\d$])/g;
-const TEXT_DOLLAR = '\uE000';
 
-function escapeTextDollars(line, displayMath) {
-    if (!line.includes(TEXT_DOLLAR)) return line;
+/**
+ * Lines of `markdown` where quikdown, with display_math, would open a
+ * display math block. Fenced code is set aside first, as the parser does.
+ */
+function displayMathOpeners(lines) {
+    const probe = [];
+    let fence = null;
+    for (const line of lines) {
+        const body = line.slice(quotePrefix(line).len).trim();
+        if (fence) {
+            if (isFenceClose(body, fence.char, fence.len)) fence = null;
+            probe.push('');
+            continue;
+        }
+        const open = fenceOpen(body);
+        if (open) {
+            fence = open;
+            // A fence ends any block that would take it in
+            probe.push('\u0000');
+            continue;
+        }
+        probe.push(line);
+    }
+    const openers = new Set();
+    scanDisplayMath(probe.join('\n'), (tex, i) => {
+        openers.add(i);
+        return '';
+    }, line => line === '\u0000');
+    return openers;
+}
+
+/**
+ * Write the text dollars (marker characters) of one line, escaping those
+ * that would read back as math. `leadingBlock` is true when the line's
+ * leading $$ would open a display block.
+ */
+function escapeTextDollars(line, marker, leadingBlock) {
+    if (!line.includes(marker)) return line;
     // Read the line as the parser would, with code spans blanked out
-    const probe = line.replace(new RegExp(TEXT_DOLLAR, 'g'), '$')
+    const probe = line.split(marker).join('$')
         .replace(/`[^`\n]+`/g, m => ' '.repeat(m.length));
     const delimiters = new Set();
     let m;
@@ -72,12 +116,10 @@ function escapeTextDollars(line, displayMath) {
         delimiters.add(m.index);
         delimiters.add(m.index + m[0].length - 1);
     }
-    // With display math, $$ at the start of a line could open a block
-    const lead = displayMath ? line.match(new RegExp(`^(?:>[ \\t]?)*${TEXT_DOLLAR}{2}`)) : null;
-    const leadEnd = lead ? lead[0].length : 0;
+    const lead = quotePrefix(line).len;
     let out = '';
     for (let i = 0; i < line.length; i++) {
-        if (line[i] !== TEXT_DOLLAR) {
+        if (line[i] !== marker) {
             out += line[i];
             continue;
         }
@@ -85,7 +127,8 @@ function escapeTextDollars(line, displayMath) {
         // a $$ run, which is not math: escape it. A run of text dollars
         // alone cannot open inline math and is left as it is.
         const nextToMath = line[i - 1] === '$' || line[i + 1] === '$';
-        out += delimiters.has(i) || nextToMath || i < leadEnd ? '\\$' : '$';
+        const opensBlock = leadingBlock && (i === lead || i === lead + 1);
+        out += delimiters.has(i) || nextToMath || opensBlock ? '\\$' : '$';
     }
     return out;
 }
@@ -93,13 +136,6 @@ function escapeTextDollars(line, displayMath) {
 quikdown_bd.toMarkdown = function(htmlOrElement, options = {}) {
     // Pass the allow_unsafe_html used to render, so text that looks like a
     // tag is written back as \< and stays text (see escapeMarkdownText)
-    const mdText = (text) => {
-        const out = escapeMarkdownText(text, !!options.allow_unsafe_html);
-        return options.inline_math ? out.replace(/\$/g, TEXT_DOLLAR) : out;
-    };
-    // Text with text dollars as plain dollars, for comparisons with attributes
-    const plainDollars = (text) => text.replace(new RegExp(TEXT_DOLLAR, 'g'), '$');
-
     // Accept either HTML string or DOM element
     let container;
     if (typeof htmlOrElement === 'string') {
@@ -111,6 +147,16 @@ quikdown_bd.toMarkdown = function(htmlOrElement, options = {}) {
     } else {
         return '';
     }
+
+    // With inline_math, text dollars are written as a marker (see
+    // escapeTextDollars), one the document does not contain
+    const marker = options.inline_math ? pickMarker(container.innerHTML) : null;
+    const mdText = (text) => {
+        const out = escapeMarkdownText(text, !!options.allow_unsafe_html);
+        return marker ? out.split('$').join(marker) : out;
+    };
+    // Text with text dollars as plain dollars, for comparisons with attributes
+    const plainDollars = (text) => (marker ? text.split(marker).join('$') : text);
     
     // Reference-link definitions seen while walking, keyed by lowercased id.
     // They are written back at the end of the document.
@@ -551,7 +597,13 @@ quikdown_bd.toMarkdown = function(htmlOrElement, options = {}) {
     // Clean up
     markdown = markdown.replace(/\n{3,}/g, '\n\n'); // Remove excessive newlines
     markdown = markdown.trim();
-    if (options.inline_math) markdown = markdown.split('\n').map(line => escapeTextDollars(line, !!options.display_math)).join('\n');
+    if (marker) {
+        const lines = markdown.split('\n');
+        const openers = options.display_math
+            ? displayMathOpeners(lines.map(line => line.split(marker).join('$')))
+            : new Set();
+        markdown = lines.map((line, i) => escapeTextDollars(line, marker, openers.has(i))).join('\n');
+    }
 
     // Write the reference-link definitions back, after the content
     if (refDefs.size > 0) {

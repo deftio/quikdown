@@ -1,6 +1,6 @@
 /**
  * quikdown - Lightweight Markdown Parser
- * @version 1.3.7
+ * @version 1.3.8
  * @license BSD-2-Clause
  * @copyright DeftIO 2025
  */
@@ -58,6 +58,87 @@
             if (stripped[i] !== ch) return false;
         }
         return true;
+    }
+
+    /**
+     * The blockquote prefix of a line: how many > markers it has, and where
+     * the text after them starts. A > followed by any spaces is one level,
+     * as quikdown_ast reads quotes.
+     */
+    function quotePrefix(line, maxDepth = Infinity) {
+        let k = 0;
+        let depth = 0;
+        while (depth < maxDepth && line[k] === '>') {
+            depth++;
+            k++;
+            while (line[k] === ' ' || line[k] === '\t') k++;
+        }
+        return { depth, len: k };
+    }
+
+    const MATH_FENCE_LINE = /^\$\$[ \t]*$/;
+    const MATH_ONE_LINE = /^\$\$([^$]+)\$\$[ \t]*$/;
+
+    /**
+     * Find display math blocks (display_math option) and replace each with the
+     * string makeBlock(tex, lineIndex) returns. Used by quikdown (with
+     * fences already set aside) and by quikdown_bd.toMarkdown (to tell which
+     * text $$ lines would open a block). The rules match quikdown_ast's. A block is $$ on its own line, the TeX,
+     * then $$ on its own line at the same quote depth, or $$TeX$$ alone on a
+     * line. Inside a blockquote every line of the block carries the quote's >
+     * markers (spacing may vary); the replacement keeps the opener's prefix so
+     * the block stays in the quote. A block cannot take in a code fence (a line
+     * isBarrier(line) is true) and cannot be empty; when an opener finds
+     * no closer, the next $$ line may open a block of its own.
+     */
+    function scanDisplayMath(text, makeBlock, isBarrier) {
+        const lines = text.split('\n');
+        const out = [];
+        for (let i = 0; i < lines.length; i++) {
+            const line = lines[i];
+            const { depth, len } = quotePrefix(line);
+            const rest = line.slice(len);
+            const one = rest.match(MATH_ONE_LINE);
+            if (one && one[1].trim()) {
+                out.push(line.slice(0, len) + makeBlock(one[1].trim(), i));
+                continue;
+            }
+            // A failed search cannot pass another opener of the same depth (it
+            // would have been the closer), so each line is searched once per
+            // quote depth: the scan is linear in the document
+            if (MATH_FENCE_LINE.test(rest)) {
+                const body = [];
+                let close = -1;
+                for (let j = i + 1; j < lines.length; j++) {
+                    const p = quotePrefix(lines[j], depth);
+                    if (p.depth < depth || isBarrier(lines[j])) break;
+                    const inner = lines[j].slice(p.len);
+                    if (quotePrefix(inner).depth === 0 && MATH_FENCE_LINE.test(inner)) {
+                        close = j;
+                        break;
+                    }
+                    body.push(inner);
+                }
+                const tex = body.join('\n').trim();
+                if (close > 0 && tex) {
+                    out.push(line.slice(0, len) + makeBlock(tex, i));
+                    i = close;
+                    continue;
+                }
+            }
+            out.push(line);
+        }
+        return out.join('\n');
+    }
+
+    /** A private-use character not found in `source`, or null if all are. */
+    function pickMarker(source) {
+        for (let code = 0xE000; code <= 0xF8FF; code++) {
+            const ch = String.fromCharCode(code);
+            if (!source.includes(ch)) return ch;
+        }
+        /* istanbul ignore next - needs a text holding all 6,400 private-use characters */
+        return null;
     }
 
     /**
@@ -193,7 +274,7 @@
     // ────────────────────────────────────────────────────────────────────
 
     /** Build-time version stamp (injected by tools/updateVersion) */
-    const quikdownVersion = '1.3.7';
+    const quikdownVersion = '1.3.8';
 
     /** CSS class prefix used for all generated elements */
     const CLASS_PREFIX = 'quikdown-';
@@ -764,6 +845,13 @@
         const getAttr = createGetAttr(inline_styles, styles);
         const headingSlugCounts = new Map();
 
+        // § delimits the parser's placeholders (§CB0§ and so on). A § in the
+        // text is held as a private-use character the text does not contain,
+        // so text such as "§CB0§" stays text, and is put back at the end.
+        const sect = markdown.includes('§') ? pickMarker(markdown) : null;
+        const unSect = (s) => (sect ? s.split(sect).join('§') : s);
+        if (sect) markdown = markdown.split('§').join(sect);
+
         // ── Helpers (closed over options) ──
 
         /** Escape the five HTML-special characters. */
@@ -890,21 +978,12 @@
 
         // ── Display math blocks (display_math option) ──
         // $$ on its own line, the TeX, then $$ on its own line; or $$TeX$$
-        // alone on one line. Inside a blockquote every line carries the same
-        // > prefix, which is kept on the placeholder line so the block stays
-        // in the quote. Rendered as a fenced block with lang "math", so
+        // alone on one line. Rendered as a fenced block with lang "math", so
         // fence_plugin handles both forms; the fence "$$" is kept for the
-        // round-trip. Fences were extracted above, so $$ inside one stays.
+        // round-trip. The rules match quikdown_ast's (see scanDisplayMath).
         if (display_math) {
-            // eslint-disable-next-line security/detect-unsafe-regex -- each opener stops at the first $$ line with its prefix; a later $$ line closes an unclosed one
-            html = html.replace(/^((?:>[ \t]?)*)\$\$[ \t]*\n((?:\1.*\n)*?)\1\$\$[ \t]*$|^((?:>[ \t]?)*)\$\$([^\n$]+)\$\$[ \t]*$/gm,
-                (match, prefix, body, linePrefix, line) => {
-                    const tex = body !== undefined
-                        ? body.split('\n').map(l => l.slice(prefix.length)).join('\n').trim()
-                        : line.trim();
-                    if (!tex) return match;
-                    return (body !== undefined ? prefix : linePrefix) + pushCodeBlock('$$', 'math', tex);
-                });
+            // Fences are placeholders by now: a block cannot take one in
+            html = scanDisplayMath(html, (tex) => pushCodeBlock('$$', 'math', tex), line => line.includes(PLACEHOLDER_CB));
         }
 
         // ── Escaped backticks ──
@@ -988,6 +1067,9 @@
         // survive all phases unchanged.  Definition lines are stripped.
 
         const refDefs = new Map();     // id (lowercase) → { url, title }
+        // A reference id is read as written: math in it is its $…$ source, so
+        // [text][$x$] and [$x$]: url name the same id
+        const refKey = (id) => id.replace(/§MA(\d+)§/g, (_, n) => mathSpans[n].src);
         const fnDefs = new Map();      // id → text
         const fnOrder = [];            // ordered list of footnote ids as referenced
 
@@ -1036,7 +1118,7 @@
                     // eslint-disable-next-line security/detect-unsafe-regex -- linear: no nested quantifiers on same path
                     const refMatch = line.match(/^\[([^\]]+)\]:\s+<?([^\s>]+)>?(?:\s+(?:"([^"]*)"|'([^']*)'|\(([^)]*)\)))?\s*$/);
                     if (refMatch) {
-                        const refId = refMatch[1].toLowerCase();
+                        const refId = refKey(refMatch[1]).toLowerCase();
                         const url = refMatch[2];
                         const title = refMatch[3] !== undefined ? refMatch[3]
                             : refMatch[4] !== undefined ? refMatch[4]
@@ -1114,9 +1196,7 @@
 
         // Restore safe HTML tag placeholders after escaping
         if (htmlAllow) {
-            safeTags.forEach((tag, i) => {
-                html = html.replace(`${PLACEHOLDER_HT}${i}§`, () => tag);
-            });
+            html = html.replace(/§HT(\d+)§/g, (_, i) => safeTags[i]);
         }
 
         // ────────────────────────────────────────────────────────────────
@@ -1236,7 +1316,7 @@
                 const rel = isExternal ? ' rel="noopener noreferrer"' : '';
                 const titleAttr = def.title ? ` title="${escapeText(def.title)}"` : '';
                 /* istanbul ignore next - bd-only branch */
-                const refAttr = bidirectional ? ` data-qd-ref="${escapeHtml(id)}"` : '';
+                const refAttr = bidirectional ? ` data-qd-ref="${escapeHtml(refKey(id))}"` : '';
                 // When sanitizing changed the URL, keep the original for the
                 // round trip back to markdown.
                 /* istanbul ignore next - bd-only branch */
@@ -1248,13 +1328,13 @@
 
             // Full reference: [text][id]  and collapsed: [text][]
             html = html.replace(/\[([^\]]+)\]\[([^\]]*)\]/g, (match, text, id) => {
-                const def = refDefs.get((id === '' ? text : id).toLowerCase());
+                const def = refDefs.get(refKey(id === '' ? text : id).toLowerCase());
                 return def ? buildRefAnchor(def, id, text) : match;
             });
 
             // Shortcut reference: [id] (not followed by ( or [, not containing ^)
             html = html.replace(/(?<!\])\[([^\]^[\n]+)\](?!\(|\[)/g, (match, id) => {
-                const def = refDefs.get(id.toLowerCase());
+                const def = refDefs.get(refKey(id).toLowerCase());
                 return def ? buildRefAnchor(def, id, id) : match;
             });
         }
@@ -1345,7 +1425,7 @@
                 .replace(/§P§/g, '</p><p>');
 
             // Restore protected blocks
-            blocks.forEach((b, i) => html = html.replace(`§B${i}§`, () => b));
+            html = html.replace(/§B(\d+)§/g, (_, i) => blocks[i]);
 
             html = '<p>' + html + '</p>';
         } else {
@@ -1429,15 +1509,20 @@
         // means wrapping in <pre><code>…</code></pre> (or calling the
         // fence_plugin).  For inline code it means <code>…</code>.
 
-        codeBlocks.forEach((block, i) => {
+        // Every block is rendered, in order, then all placeholders are put in
+        // with one pass: a replace per block would be quadratic. Function
+        // replacements: the HTML may contain "$&", "$$" and similar sequences
+        // that a string replacement would read.
+        const renderedBlocks = codeBlocks.map((block) => {
             let replacement;
 
             if (block.custom && fence_plugin && fence_plugin.render) {
                 // Delegate to the user-provided fence plugin.
                 // A $$ display math block also tells the plugin its source form
+                // The plugin sees the code as written (with § as §)
                 replacement = block.fence === '$$'
-                    ? fence_plugin.render(block.code, block.lang, { fence: '$$' })
-                    : fence_plugin.render(block.code, block.lang);
+                    ? fence_plugin.render(unSect(block.code), unSect(block.lang), { fence: '$$' })
+                    : fence_plugin.render(unSect(block.code), unSect(block.lang));
 
                 if (replacement === undefined) {
                     // Plugin declined — fall back to default rendering.
@@ -1464,17 +1549,12 @@
                 replacement = `<pre${getAttr('pre')}${fenceAttr}${langAttr}><code${codeAttr}>${block.code}</code></pre>`;
             }
 
-            const placeholder = `${PLACEHOLDER_CB}${i}§`;
-            // Function replacements: the restored text may contain "$&", "$$" and
-            // similar sequences that a string replacement would interpret.
-            html = html.replace(placeholder, () => replacement);
+            return replacement;
         });
+        html = html.replace(/§CB(\d+)§/g, (_, i) => renderedBlocks[i]);
 
         // Restore inline code spans
-        inlineCodes.forEach((code, i) => {
-            const placeholder = `${PLACEHOLDER_IC}${i}§`;
-            html = html.replace(placeholder, () => `<code${getAttr('code')}${dataQd('`')}>${code}</code>`);
-        });
+        html = html.replace(/§IC(\d+)§/g, (_, i) => `<code${getAttr('code')}${dataQd('`')}>${inlineCodes[i]}</code>`);
 
         // Restore inline math as \(TeX\), the default inline delimiters of
         // MathJax and KaTeX auto-render
@@ -1484,22 +1564,29 @@
             html = html.replace(/<pre[^>]*>[\s\S]*?<\/pre>/g, asSource);
             // In an attribute (image alt text) a span cannot go: keep the source
             html = html.replace(/<[^>]*§MA\d+§[^>]*>/g, asSource);
-            mathSpans.forEach(({ tex }, i) => {
+            // One pass for all spans: a replace per span would be quadratic
+            html = html.replace(/§MA(\d+)§/g, (_, i) => {
+                const tex = escapeHtml(mathSpans[i].tex);
                 /* istanbul ignore next - bd-only branch */
-                const source = bidirectional ? ` data-qd-source="${escapeHtml(tex)}"` : '';
-                html = html.replace(`${PLACEHOLDER_MA}${i}§`, () => `<span${getAttr('math')}${dataQd('$')}${source}>\\(${escapeHtml(tex)}\\)</span>`);
+                const source = bidirectional ? ` data-qd-source="${tex}"` : '';
+                return `<span${getAttr('math')}${dataQd('$')}${source}>\\(${tex}\\)</span>`;
             });
         }
 
         // Restore backslash escapes
-        backslashEscapes.forEach((char, i) => {
-            html = html.replace(`${PLACEHOLDER_BE}${i}§`, () => char);
-        });
+        // Backslash escapes are taken out before indented code is found, so an
+        // escape inside an indented code block is put back with its backslash:
+        // code shows the characters as written
+        if (backslashEscapes.length) {
+            html = html.replace(/<pre[^>]*>[\s\S]*?<\/pre>/g,
+                block => block.replace(/§BE(\d+)§/g, (_, i) => '\\' + backslashEscapes[i]));
+        }
+        html = html.replace(/§BE(\d+)§/g, (_, i) => backslashEscapes[i]);
 
         // Restore newlines inside indented code blocks
         html = html.split(PLACEHOLDER_NL).join('\n');
 
-        return html.trim();
+        return unSect(html).trim();
     }
 
     // ════════════════════════════════════════════════════════════════════

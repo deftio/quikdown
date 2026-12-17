@@ -13,13 +13,15 @@ The standalone editor bundles all fence-rendering libraries into a single file s
 | Three.js | STL 3D model rendering | ~500 KB |
 | ABCJS | ABC music notation rendering | ~300 KB |
 | Vega + Vega-Lite + Vega-Embed | Data visualization charts | ~1.5 MB |
-| MathJax (tex-svg) | Math equation rendering | ~1.5 MB |
+| MathJax (tex-svg + `ui/safe`) | Math fences, `$$` blocks and inline `$…$` math (with `inline_math` / `display_math`) | ~1.5 MB |
 | Natural Earth (110m + admin-1) | Offline vector basemap for GeoJSON maps (2 sibling `.topojson` files) | ~1 MB |
-| **quikdown editor** | Core editor + parser | ~137 KB |
+| **quikdown editor** | Core editor + parser | ~141 KB |
 
-**Total offline core (JS + basemap):** ≤ 12.5 MB uncompressed (~3.0 MB gzipped for JS alone)
+**Total offline core (JS + basemap):** ≤ 12.5 MB uncompressed (~2.9 MB gzipped for JS alone)
 
 The standalone bundle defaults `allowExternalFetch: false` — all rendering is local with no network requests. Pass `allowExternalFetch: true` to re-enable OSM tiles and CDN loads. GeoJSON maps then draw the offline basemap under the tiles, so a map opened without a network still shows coastlines and borders (v1.3.8+).
+
+Math typesets offline with the bundled MathJax. TeX commands from MathJax extensions that are not bundled, such as `\href` and `\class` from the `html` extension, would be fetched on first use and so show as errors offline.
 
 ## Distribution Files
 

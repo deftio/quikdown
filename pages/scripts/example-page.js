@@ -59,7 +59,10 @@
                     .replace(/\{\{COVERAGE\}\}/g, info.coverage || '?')
                     .replace(/\{\{SIZE_CORE\}\}/g, info.sizeCore || '?')
                     .replace(/\{\{SIZE_BD\}\}/g,   info.sizeBd   || '?')
-                    .replace(/\{\{SIZE_EDIT\}\}/g, info.sizeEdit || '?');
+                    .replace(/\{\{SIZE_EDIT\}\}/g, info.sizeEdit || '?')
+                    .replace(/\{\{SIZE_CORE_GZ\}\}/g, info.sizeCoreGz || '?')
+                    .replace(/\{\{SIZE_BD_GZ\}\}/g,   info.sizeBdGz   || '?')
+                    .replace(/\{\{SIZE_EDIT_GZ\}\}/g, info.sizeEditGz || '?');
             };
             navEl.outerHTML    = replacers(nav);
             footerEl.outerHTML = replacers(footer);

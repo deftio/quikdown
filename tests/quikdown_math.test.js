@@ -283,7 +283,11 @@ describe('quikdown_bd: round-trip', () => {
         expect(back('<p>a $$x$$ b</p>')).toBe('a $$x$$ b');
         expect(back('<p>$$</p>')).toBe('$$');
         expect(quikdown_bd.toMarkdown('<p>$$x$$</p>', B)).toBe('\\$\\$x$$');
-        expect(quikdown_bd.toMarkdown('<blockquote><p>$$</p></blockquote>', B)).toBe('> \\$\\$');
+        // A lone $$ line opens nothing, so it is written as it is
+        expect(quikdown_bd.toMarkdown('<blockquote><p>$$</p></blockquote>', B)).toBe('> $$');
+        // Text $$ lines that would pair up into a block: the opener is escaped
+        expect(quikdown_bd.toMarkdown('<p>$$</p><p>x</p><p>$$</p>', B)).toBe('\\$\\$\n\nx\n\n$$');
+        expect(quikdown_bd('\\$\\$\n\nx\n\n$$', B)).not.toContain('language-math');
         // Dollars in code are code
         expect(back('<p><code>$x$</code></p>')).toBe('`$x$`');
         // A $ in a link text is text; the URL keeps its dollars
@@ -496,5 +500,85 @@ describe('math rules through every AST bundle', () => {
 
     test('quikdown_ast_html renders markdown the same as the AST it would parse', () => {
         CORPUS.forEach((md, i) => expect(quikdown_ast_html(md, B)).toBe(quikdown_ast_html(expected[i])));
+    });
+});
+
+// Findings from the 2026-12-17 review of v1.3.8
+describe('review fixes: math at feature boundaries', () => {
+    test('a reference id with math resolves, and the definition survives a round-trip', () => {
+        const R = { ...B, reference_links: true };
+        const md = 'See [number][$x$].\n\n[$x$]: https://example.com';
+        const html = quikdown_bd(md, R);
+        expect(html).toContain('href="https://example.com"');
+        expect(html).toContain('data-qd-ref="$x$"');
+        expect(quikdown_bd.toMarkdown(html, R)).toBe(md);
+        // Shortcut and collapsed forms, with math shown in the link text
+        const short = quikdown('[$x$] and [$x$][]\n\n[$X$]: https://e.x', R);
+        expect(short.match(/href="https:\/\/e\.x"/g)).toHaveLength(2);
+        expect(short).toContain(`>${span('x')}</a>`);
+    });
+
+    test('a display block cannot take in a code fence; core, AST and round-trip agree', () => {
+        const md = '$$\nplain\n\n```text\nexample\n```\n\n$$\nx\n$$';
+        const html = quikdown(md, B);
+        expect(html).toBe('<p>$$\nplain</p><pre class="quikdown-pre"><code class="language-text">example</code></pre>' + block('x'));
+        expect(html).not.toContain('§');
+        expect(quikdown_ast_html(md, B)).toBe(html);
+        expect(quikdown_bd.toMarkdown(quikdown_bd(md, B), B)).toBe(md);
+    });
+
+    test('an opener with no closer leaves the next $$ line free to open a block', () => {
+        const md = '$$\n\n$$\nx\n$$';
+        expect(quikdown(md, B)).toContain(block('x'));
+        expect(quikdown_ast_html(md, B)).toContain(block('x'));
+    });
+
+    test('emphasis around math: the AST matches the core', () => {
+        for (const md of ['*$a*b*c$*', '**$a**b$**', '_$a_b$_', '~~$a~~b$~~', '*a* $b*c$ *d*']) {
+            expect(quikdown_ast_html(md, I)).toBe(quikdown(md, I).replace(/ class="quikdown-p"/g, ''));
+        }
+        expect(quikdown_ast('*$a*b*c$*', I).children[0].children).toEqual([
+            { type: 'em', children: [{ type: 'math_inline', value: 'a*b*c' }] },
+        ]);
+    });
+
+    test('quoted blocks: spacing after > does not matter, in the core, the AST and after a round-trip', () => {
+        for (const md of ['> $$\n>x\n> $$', '>$$\n> x\n>$$', '> > $$\n>> x\n> >$$']) {
+            const html = quikdown(md, B);
+            expect(html).toContain(block('x'));
+            expect(quikdown_ast_html(md, B)).toBe(html);
+            const back = quikdown_bd.toMarkdown(quikdown_bd(md, B), B);
+            expect(quikdown(back, B)).toBe(html);
+        }
+        // A line with fewer > markers ends the attempt
+        expect(quikdown('> > $$\n> x\n> > $$', B)).not.toContain('language-math');
+        // A deeper line is content, with its extra > kept
+        expect(quikdown('> $$\n> > x\n> $$', B)).toContain(block('&gt; x'));
+    });
+
+    test('indented code keeps its backslashes, with math on or off', () => {
+        const md = "Para.\n\n    printf '\\$5' \\* \\_";
+        const expected = "<p>Para.</p><pre class=\"quikdown-pre\"><code class=\"quikdown-code\">printf &#39;\\$5&#39; \\* \\_</code></pre>";
+        expect(quikdown(md, B)).toBe(expected);
+        expect(quikdown(md)).toBe(expected);
+        // Outside code the escapes still work
+        expect(quikdown('\\* and \\$5', I)).toBe('<p>* and $5</p>');
+    });
+
+    test('a private-use character in the text survives toMarkdown', () => {
+        const text = 'a \uE000 b \uE001 $x$';
+        const back = quikdown_bd.toMarkdown(`<p>${text}</p>`, B);
+        expect([...back].map(c => c.charCodeAt(0))).toEqual([...'a \uE000 b \uE001 \\$x\\$'].map(c => c.charCodeAt(0)));
+        // In an attribute too
+        const withAttr = quikdown_bd.toMarkdown('<p><a href="https://e.x/\uE000">$y$</a></p>', B);
+        expect(withAttr).toBe('[\\$y\\$](https://e.x/\uE000)');
+    });
+
+    test('indented code round-trips as indented code', () => {
+        for (const md of ['Text.\n\n    printf x\n    y', 'Text.\n\n    a\n\n    b']) {
+            expect(quikdown_bd.toMarkdown(quikdown_bd(md))).toBe(md);
+        }
+        // A tab indent is recorded as four spaces, which reads the same
+        expect(quikdown_bd.toMarkdown(quikdown_bd('Text.\n\n\tprintf x'))).toBe('Text.\n\n    printf x');
     });
 });
