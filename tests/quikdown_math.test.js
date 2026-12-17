@@ -34,11 +34,12 @@ describe('the four flag combinations', () => {
         expect(html).toContain('Costs $5 and $6.');
     });
 
-    test('display only: $$ blocks are math, single dollars stay text and \\$ is not an escape', () => {
+    test('display only: $$ blocks are math, single dollars stay text and \\$ is a literal dollar', () => {
         const html = quikdown(SAMPLE, D);
         expect(html).toContain('Inline $x^2$ and $$y$$ in prose.');
         expect(html).toContain(block('\\sum_{n=1}^{\\infty} \\frac{1}{n^2}'));
-        expect(html).toContain('Costs $5 and \\$6.');
+        // \$ is a literal dollar with either math option, so text can hold $$
+        expect(html).toContain('Costs $5 and $6.');
     });
 
     test('both on', () => {
@@ -518,6 +519,28 @@ describe('review fixes: math at feature boundaries', () => {
         expect(short).toContain(`>${span('x')}</a>`);
     });
 
+    test('a reference id with an escaped dollar, or another escape, resolves and round-trips', () => {
+        const R = { ...B, reference_links: true };
+        const cases = [
+            'See [number][$\\$x$].\n\n[$\\$x$]: https://example.com',
+            'See [number][a\\*b].\n\n[a\\*b]: https://example.com',
+            'See [number][a&b].\n\n[a&b]: https://example.com',
+            'See [number][a"b].\n\n[a"b]: https://example.com',
+            'See [number][a<b].\n\n[a<b]: https://example.com',
+        ];
+        for (const md of cases) {
+            const html = quikdown_bd(md, R);
+            expect(html).toContain('href="https://example.com"');
+            const back = quikdown_bd.toMarkdown(html, R);
+            // The authored id and its definition come back as written
+            expect(back).toBe(md);
+            // And the link still resolves on the next render
+            expect(quikdown_bd(back, R)).toBe(html);
+            // The core parser resolves it too
+            expect(quikdown(md, R)).toContain('href="https://example.com"');
+        }
+    });
+
     test('a display block cannot take in a code fence; core, AST and round-trip agree', () => {
         const md = '$$\nplain\n\n```text\nexample\n```\n\n$$\nx\n$$';
         const html = quikdown(md, B);
@@ -572,6 +595,41 @@ describe('review fixes: math at feature boundaries', () => {
         // In an attribute too
         const withAttr = quikdown_bd.toMarkdown('<p><a href="https://e.x/\uE000">$y$</a></p>', B);
         expect(withAttr).toBe('[\\$y\\$](https://e.x/\uE000)');
+    });
+
+    test('indented code at the start of the document keeps its indent', () => {
+        const md = '    printf x\n    y';
+        const back = quikdown_bd.toMarkdown(quikdown_bd(md));
+        expect(back).toBe(md);
+        const html = quikdown(back);
+        expect(html.match(/<pre/g)).toHaveLength(1);
+        expect(html).toContain('printf x\ny</code></pre>');
+        expect(html).not.toContain('<p>');
+        // Blank text before the first block, as in formatted HTML, is not an indent
+        expect(quikdown_bd.toMarkdown('\n    <p>x</p>')).toBe('x');
+        expect(quikdown_bd.toMarkdown('\n    <pre data-qd="    "><code>c</code></pre>')).toBe('    c');
+        // A fenced block at the start is unchanged
+        expect(quikdown_bd.toMarkdown(quikdown_bd('```\nc\n```'))).toBe('```\nc\n```');
+    });
+
+    test('display math alone: literal $$ text stays text, real blocks stay math', () => {
+        const literal = quikdown_bd.toMarkdown('<p>$$x$$</p>', D);
+        const html = quikdown_bd(literal, D);
+        expect(html).not.toContain('language-math');
+        expect(new DOMParser().parseFromString(html, 'text/html').body.textContent).toBe('$$x$$');
+        // A price and inline-looking dollars are not escaped: only $$ that would open a block
+        expect(quikdown_bd.toMarkdown('<p>$x$ costs $5</p>', D)).toBe('$x$ costs $5');
+        // A real display block keeps its TeX
+        const md = 'Text.\n\n$$\nx^2\n$$';
+        const block = quikdown_bd(md, D);
+        expect(block).toContain('language-math');
+        const back = quikdown_bd.toMarkdown(block, D);
+        expect(back).toBe(md);
+        expect(quikdown_bd(back, D)).toBe(block);
+        // \$ is a literal dollar with display_math alone, in the parser and the AST
+        expect(quikdown('\\$\\$x$$', D)).toBe('<p>$$x$$</p>');
+        expect(quikdown_ast_html('\\$\\$x$$', D)).toBe('<p>$$x$$</p>');
+        expect(quikdown('\\$5')).toBe('<p>\\$5</p>');
     });
 
     test('indented code round-trips as indented code', () => {

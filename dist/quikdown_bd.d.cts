@@ -21,8 +21,9 @@ interface ToMarkdownOptions {
      */
     inline_math?: boolean;
     /**
-     * The display_math option used to render. When set, a text `$$` at the
-     * start of a line is escaped so it does not open a block. Default: false.
+     * The display_math option used to render. When set, a text `$$` that
+     * would open a display block is escaped (`\$\$`), so it stays text.
+     * Default: false.
      */
     display_math?: boolean;
 }

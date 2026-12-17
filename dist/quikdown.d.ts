@@ -53,6 +53,7 @@ export interface QuikdownOptions {
      * Display math blocks: `$$` on its own line, the TeX, then `$$` on its own
      * line (or `$$TeX$$` alone on a line) becomes a fenced block with lang
      * `math`, passed to `fence_plugin` as `render(tex, 'math', { fence: '$$' })`.
+     * With this option or inline_math, `\$` is a literal dollar.
      * Default: false.
      */
     display_math?: boolean;

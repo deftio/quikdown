@@ -421,7 +421,7 @@ quikdown('$$\n\\sum_{n=1}^{\\infty} \\frac{1}{n^2}\n$$', { display_math: true })
 - **Spans** - `$TeX$` becomes a `span` holding `\(TeX\)`, the default inline delimiters of MathJax and KaTeX auto-render.
 - **Prices** - the opening `$` must not be followed by whitespace, and the closing `$` must not be preceded by whitespace or followed by a digit. "It costs $5 and $10" stays text.
 - **Double dollars** - a run of two or more dollars never opens or closes inline math, so `$$…$$` inside a sentence stays text.
-- **Escapes** - `\$` is a literal dollar. Inside math it is left as `\$` for TeX.
+- **Escapes** - with either option on, `\$` is a literal dollar. Inside math it is left as `\$` for TeX. With both off, `\$` shows its backslash, as in v1.3.7.
 - **Where it is not looked for** - code spans, code fences, indented code, link destinations and titles, bare URLs, image alt text and, with HTML allowed, HTML tags. Inline math does not cross a line break, and a `$…$` that would contain a code span is not math.
 - **HTML** - the TeX is HTML-escaped like code. With `bidirectional`, the span also carries `data-qd="$"` and `data-qd-source`, so `quikdown_bd.toMarkdown()` writes the dollars back.
 

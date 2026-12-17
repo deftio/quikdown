@@ -1014,12 +1014,16 @@
         // newline, does not take in a code span, and is not looked for in
         // link destinations, URLs or (with HTML allowed) HTML tags.
         const mathSpans = [];     // Array of {tex, src}
-        if (inline_math) {
+        // With either math option, \$ is a literal dollar, so text can say
+        // \$\$x$$ without opening a display block
+        if (inline_math || display_math) {
             html = html.replace(/\\\$/g, () => {
                 const placeholder = `${PLACEHOLDER_BE}${backslashEscapes.length}§`;
                 backslashEscapes.push('$');
                 return placeholder;
             });
+        }
+        if (inline_math) {
             // Ranges where a $ is part of a URL or a tag, not of prose
             const noMath = [];
             // Bare URLs as the autolink rule below finds them: after a space or at a line start
@@ -1067,9 +1071,14 @@
         // survive all phases unchanged.  Definition lines are stripped.
 
         const refDefs = new Map();     // id (lowercase) → { url, title }
-        // A reference id is read as written: math in it is its $…$ source, so
-        // [text][$x$] and [$x$]: url name the same id
-        const refKey = (id) => id.replace(/§MA(\d+)§/g, (_, n) => mathSpans[n].src);
+        // A reference id is read as written, in its HTML-escaped form: math
+        // in it is its $…$ source and a backslash escape keeps its backslash,
+        // so [text][$x$] and [$x$]: url, or [text][a\*b] and [a\*b]: url, name
+        // the same id. Links are resolved after the text is escaped, so a
+        // definition's id is escaped the same way before it is stored.
+        const refKey = (id) => id
+            .replace(/§MA(\d+)§/g, (_, n) => escapeHtml(mathSpans[n].src))
+            .replace(/§BE(\d+)§/g, (_, n) => '\\' + backslashEscapes[n]);
         const fnDefs = new Map();      // id → text
         const fnOrder = [];            // ordered list of footnote ids as referenced
 
@@ -1118,7 +1127,7 @@
                     // eslint-disable-next-line security/detect-unsafe-regex -- linear: no nested quantifiers on same path
                     const refMatch = line.match(/^\[([^\]]+)\]:\s+<?([^\s>]+)>?(?:\s+(?:"([^"]*)"|'([^']*)'|\(([^)]*)\)))?\s*$/);
                     if (refMatch) {
-                        const refId = refKey(refMatch[1]).toLowerCase();
+                        const refId = refKey(escapeText(refMatch[1])).toLowerCase();
                         const url = refMatch[2];
                         const title = refMatch[3] !== undefined ? refMatch[3]
                             : refMatch[4] !== undefined ? refMatch[4]
@@ -1316,7 +1325,8 @@
                 const rel = isExternal ? ' rel="noopener noreferrer"' : '';
                 const titleAttr = def.title ? ` title="${escapeText(def.title)}"` : '';
                 /* istanbul ignore next - bd-only branch */
-                const refAttr = bidirectional ? ` data-qd-ref="${escapeHtml(refKey(id))}"` : '';
+                // refKey(id) is already escaped for the attribute
+                const refAttr = bidirectional ? ` data-qd-ref="${refKey(id)}"` : '';
                 // When sanitizing changed the URL, keep the original for the
                 // round trip back to markdown.
                 /* istanbul ignore next - bd-only branch */

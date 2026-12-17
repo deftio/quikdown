@@ -703,13 +703,15 @@
                 continue;
             }
 
-            // Inline math (inline_math option): $TeX$; \$ is a literal dollar
+            // With either math option \$ is a literal dollar
+            if (ch === '\\' && text[pos + 1] === '$' && (options.inline_math || options.display_math)) {
+                nodes.push({ type: 'text', value: '$' });
+                pos += 2;
+                continue;
+            }
+
+            // Inline math (inline_math option): $TeX$
             if (options.inline_math) {
-                if (ch === '\\' && text[pos + 1] === '$') {
-                    nodes.push({ type: 'text', value: '$' });
-                    pos += 2;
-                    continue;
-                }
                 const mathMatch = ch === '$' ? matchInlineMath(text, pos) : null;
                 if (mathMatch) {
                     nodes.push({ type: 'math_inline', value: mathMatch.value });
@@ -772,7 +774,7 @@
 
             // Plain text: consume up to the next potential inline marker. A
             // newline is a marker so the hard-break check runs on every line.
-            const marker = matchAt(options.inline_math ? INLINE_MARKER_MATH : INLINE_MARKER, text, pos);
+            const marker = matchAt(options.inline_math || options.display_math ? INLINE_MARKER_MATH : INLINE_MARKER, text, pos);
             if (!marker) {
                 nodes.push({ type: 'text', value: text.slice(pos) });
                 break;

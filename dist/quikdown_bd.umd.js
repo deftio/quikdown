@@ -1061,12 +1061,16 @@
         // newline, does not take in a code span, and is not looked for in
         // link destinations, URLs or (with HTML allowed) HTML tags.
         const mathSpans = [];     // Array of {tex, src}
-        if (inline_math) {
+        // With either math option, \$ is a literal dollar, so text can say
+        // \$\$x$$ without opening a display block
+        if (inline_math || display_math) {
             html = html.replace(/\\\$/g, () => {
                 const placeholder = `${PLACEHOLDER_BE}${backslashEscapes.length}§`;
                 backslashEscapes.push('$');
                 return placeholder;
             });
+        }
+        if (inline_math) {
             // Ranges where a $ is part of a URL or a tag, not of prose
             const noMath = [];
             // Bare URLs as the autolink rule below finds them: after a space or at a line start
@@ -1114,9 +1118,14 @@
         // survive all phases unchanged.  Definition lines are stripped.
 
         const refDefs = new Map();     // id (lowercase) → { url, title }
-        // A reference id is read as written: math in it is its $…$ source, so
-        // [text][$x$] and [$x$]: url name the same id
-        const refKey = (id) => id.replace(/§MA(\d+)§/g, (_, n) => mathSpans[n].src);
+        // A reference id is read as written, in its HTML-escaped form: math
+        // in it is its $…$ source and a backslash escape keeps its backslash,
+        // so [text][$x$] and [$x$]: url, or [text][a\*b] and [a\*b]: url, name
+        // the same id. Links are resolved after the text is escaped, so a
+        // definition's id is escaped the same way before it is stored.
+        const refKey = (id) => id
+            .replace(/§MA(\d+)§/g, (_, n) => escapeHtml(mathSpans[n].src))
+            .replace(/§BE(\d+)§/g, (_, n) => '\\' + backslashEscapes[n]);
         const fnDefs = new Map();      // id → text
         const fnOrder = [];            // ordered list of footnote ids as referenced
 
@@ -1165,7 +1174,7 @@
                     // eslint-disable-next-line security/detect-unsafe-regex -- linear: no nested quantifiers on same path
                     const refMatch = line.match(/^\[([^\]]+)\]:\s+<?([^\s>]+)>?(?:\s+(?:"([^"]*)"|'([^']*)'|\(([^)]*)\)))?\s*$/);
                     if (refMatch) {
-                        const refId = refKey(refMatch[1]).toLowerCase();
+                        const refId = refKey(escapeText(refMatch[1])).toLowerCase();
                         const url = refMatch[2];
                         const title = refMatch[3] !== undefined ? refMatch[3]
                             : refMatch[4] !== undefined ? refMatch[4]
@@ -1363,7 +1372,8 @@
                 const rel = isExternal ? ' rel="noopener noreferrer"' : '';
                 const titleAttr = def.title ? ` title="${escapeText(def.title)}"` : '';
                 /* istanbul ignore next - bd-only branch */
-                const refAttr = bidirectional ? ` data-qd-ref="${escapeHtml(refKey(id))}"` : '';
+                // refKey(id) is already escaped for the attribute
+                const refAttr = bidirectional ? ` data-qd-ref="${refKey(id)}"` : '';
                 // When sanitizing changed the URL, keep the original for the
                 // round trip back to markdown.
                 /* istanbul ignore next - bd-only branch */
@@ -2166,6 +2176,18 @@
     }
 
     /**
+     * The indent of an indented code block that opens the document, or ''.
+     * Only an element counts as the start; blank text before it does not.
+     */
+    function leadingCodeIndent(container) {
+        let first = container.firstChild;
+        while (first && first.nodeType === 3 && !first.textContent.trim()) first = first.nextSibling;
+        if (!first || first.nodeType !== 1 || first.tagName !== 'PRE') return '';
+        const fence = first.getAttribute('data-qd-fence') || first.getAttribute('data-qd') || '';
+        return fence && !fence.trim() ? fence : '';
+    }
+
+    /**
      * Inline math as the parser reads it (inline_math option). With that
      * option, a dollar from text is written as a marker character while the
      * document is walked; once the whole markdown is known, a text dollar
@@ -2210,20 +2232,23 @@
 
     /**
      * Write the text dollars (marker characters) of one line, escaping those
-     * that would read back as math. `leadingBlock` is true when the line's
-     * leading $$ would open a display block.
+     * that would read back as math. `inlineMath` says whether $…$ is math;
+     * `leadingBlock` is true when the line's leading $$ would open a display
+     * block.
      */
-    function escapeTextDollars(line, marker, leadingBlock) {
+    function escapeTextDollars(line, marker, inlineMath, leadingBlock) {
         if (!line.includes(marker)) return line;
-        // Read the line as the parser would, with code spans blanked out
-        const probe = line.split(marker).join('$')
-            .replace(/`[^`\n]+`/g, m => ' '.repeat(m.length));
         const delimiters = new Set();
-        let m;
-        INLINE_MATH.lastIndex = 0;
-        while ((m = INLINE_MATH.exec(probe)) !== null) {
-            delimiters.add(m.index);
-            delimiters.add(m.index + m[0].length - 1);
+        if (inlineMath) {
+            // Read the line as the parser would, with code spans blanked out
+            const probe = line.split(marker).join('$')
+                .replace(/`[^`\n]+`/g, m => ' '.repeat(m.length));
+            let m;
+            INLINE_MATH.lastIndex = 0;
+            while ((m = INLINE_MATH.exec(probe)) !== null) {
+                delimiters.add(m.index);
+                delimiters.add(m.index + m[0].length - 1);
+            }
         }
         const lead = quotePrefix(line).len;
         let out = '';
@@ -2235,7 +2260,7 @@
             // A text dollar next to a math span's $ would turn that span into
             // a $$ run, which is not math: escape it. A run of text dollars
             // alone cannot open inline math and is left as it is.
-            const nextToMath = line[i - 1] === '$' || line[i + 1] === '$';
+            const nextToMath = inlineMath && (line[i - 1] === '$' || line[i + 1] === '$');
             const opensBlock = leadingBlock && (i === lead || i === lead + 1);
             out += delimiters.has(i) || nextToMath || opensBlock ? '\\$' : '$';
         }
@@ -2257,9 +2282,9 @@
             return '';
         }
 
-        // With inline_math, text dollars are written as a marker (see
+        // With either math option, text dollars are written as a marker (see
         // escapeTextDollars), one the document does not contain
-        const marker = options.inline_math ? pickMarker(container.innerHTML) : null;
+        const marker = options.inline_math || options.display_math ? pickMarker(container.innerHTML) : null;
         const mdText = (text) => {
             const out = escapeMarkdownText(text, !!options.allow_unsafe_html);
             return marker ? out.split('$').join(marker) : out;
@@ -2706,12 +2731,16 @@
         // Clean up
         markdown = markdown.replace(/\n{3,}/g, '\n\n'); // Remove excessive newlines
         markdown = markdown.trim();
+        // A document that opens with an indented code block keeps the indent
+        // of its first line, which the trim above took away
+        const lead = leadingCodeIndent(container);
+        if (lead) markdown = lead + markdown;
         if (marker) {
             const lines = markdown.split('\n');
             const openers = options.display_math
                 ? displayMathOpeners(lines.map(line => line.split(marker).join('$')))
                 : new Set();
-            markdown = lines.map((line, i) => escapeTextDollars(line, marker, openers.has(i))).join('\n');
+            markdown = lines.map((line, i) => escapeTextDollars(line, marker, !!options.inline_math, openers.has(i))).join('\n');
         }
 
         // Write the reference-link definitions back, after the content

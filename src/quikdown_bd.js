@@ -57,6 +57,18 @@ function fencedBlock(fence, lang, content) {
 }
 
 /**
+ * The indent of an indented code block that opens the document, or ''.
+ * Only an element counts as the start; blank text before it does not.
+ */
+function leadingCodeIndent(container) {
+    let first = container.firstChild;
+    while (first && first.nodeType === 3 && !first.textContent.trim()) first = first.nextSibling;
+    if (!first || first.nodeType !== 1 || first.tagName !== 'PRE') return '';
+    const fence = first.getAttribute('data-qd-fence') || first.getAttribute('data-qd') || '';
+    return fence && !fence.trim() ? fence : '';
+}
+
+/**
  * Inline math as the parser reads it (inline_math option). With that
  * option, a dollar from text is written as a marker character while the
  * document is walked; once the whole markdown is known, a text dollar
@@ -101,20 +113,23 @@ function displayMathOpeners(lines) {
 
 /**
  * Write the text dollars (marker characters) of one line, escaping those
- * that would read back as math. `leadingBlock` is true when the line's
- * leading $$ would open a display block.
+ * that would read back as math. `inlineMath` says whether $…$ is math;
+ * `leadingBlock` is true when the line's leading $$ would open a display
+ * block.
  */
-function escapeTextDollars(line, marker, leadingBlock) {
+function escapeTextDollars(line, marker, inlineMath, leadingBlock) {
     if (!line.includes(marker)) return line;
-    // Read the line as the parser would, with code spans blanked out
-    const probe = line.split(marker).join('$')
-        .replace(/`[^`\n]+`/g, m => ' '.repeat(m.length));
     const delimiters = new Set();
-    let m;
-    INLINE_MATH.lastIndex = 0;
-    while ((m = INLINE_MATH.exec(probe)) !== null) {
-        delimiters.add(m.index);
-        delimiters.add(m.index + m[0].length - 1);
+    if (inlineMath) {
+        // Read the line as the parser would, with code spans blanked out
+        const probe = line.split(marker).join('$')
+            .replace(/`[^`\n]+`/g, m => ' '.repeat(m.length));
+        let m;
+        INLINE_MATH.lastIndex = 0;
+        while ((m = INLINE_MATH.exec(probe)) !== null) {
+            delimiters.add(m.index);
+            delimiters.add(m.index + m[0].length - 1);
+        }
     }
     const lead = quotePrefix(line).len;
     let out = '';
@@ -126,7 +141,7 @@ function escapeTextDollars(line, marker, leadingBlock) {
         // A text dollar next to a math span's $ would turn that span into
         // a $$ run, which is not math: escape it. A run of text dollars
         // alone cannot open inline math and is left as it is.
-        const nextToMath = line[i - 1] === '$' || line[i + 1] === '$';
+        const nextToMath = inlineMath && (line[i - 1] === '$' || line[i + 1] === '$');
         const opensBlock = leadingBlock && (i === lead || i === lead + 1);
         out += delimiters.has(i) || nextToMath || opensBlock ? '\\$' : '$';
     }
@@ -148,9 +163,9 @@ quikdown_bd.toMarkdown = function(htmlOrElement, options = {}) {
         return '';
     }
 
-    // With inline_math, text dollars are written as a marker (see
+    // With either math option, text dollars are written as a marker (see
     // escapeTextDollars), one the document does not contain
-    const marker = options.inline_math ? pickMarker(container.innerHTML) : null;
+    const marker = options.inline_math || options.display_math ? pickMarker(container.innerHTML) : null;
     const mdText = (text) => {
         const out = escapeMarkdownText(text, !!options.allow_unsafe_html);
         return marker ? out.split('$').join(marker) : out;
@@ -597,12 +612,16 @@ quikdown_bd.toMarkdown = function(htmlOrElement, options = {}) {
     // Clean up
     markdown = markdown.replace(/\n{3,}/g, '\n\n'); // Remove excessive newlines
     markdown = markdown.trim();
+    // A document that opens with an indented code block keeps the indent
+    // of its first line, which the trim above took away
+    const lead = leadingCodeIndent(container);
+    if (lead) markdown = lead + markdown;
     if (marker) {
         const lines = markdown.split('\n');
         const openers = options.display_math
             ? displayMathOpeners(lines.map(line => line.split(marker).join('$')))
             : new Set();
-        markdown = lines.map((line, i) => escapeTextDollars(line, marker, openers.has(i))).join('\n');
+        markdown = lines.map((line, i) => escapeTextDollars(line, marker, !!options.inline_math, openers.has(i))).join('\n');
     }
 
     // Write the reference-link definitions back, after the content

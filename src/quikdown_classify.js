@@ -227,4 +227,3 @@ export function pickMarker(source) {
     /* istanbul ignore next - needs a text holding all 6,400 private-use characters */
     return null;
 }
-

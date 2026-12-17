@@ -139,7 +139,7 @@ const html = quikdown('# Hello **world**');
 - `reference_links` (boolean, default: false) - Enable reference-style links `[text][id]` with definitions `[id]: url`
 - `footnotes` (boolean, default: false) - Enable footnotes `[^id]` with definitions `[^id]: text`
 - `inline_math` (boolean, default: false) - `$TeX$` becomes `<span class="quikdown-math">\(TeX\)</span>`. Prices ("$5 and $10") and mid-sentence `$$…$$` stay text; `\$` is a literal dollar. Not looked for in code, link destinations, URLs or HTML tags
-- `display_math` (boolean, default: false) - a `$$` block (own lines, or `$$TeX$$` alone on a line) becomes a fenced block with lang `math`; `fence_plugin.render` gets `(tex, 'math', { fence: '$$' })`
+- `display_math` (boolean, default: false) - a `$$` block (own lines, or `$$TeX$$` alone on a line) becomes a fenced block with lang `math`; `fence_plugin.render` gets `(tex, 'math', { fence: '$$' })`; with either math option `\$` is a literal dollar
 - `decode_entities` (boolean, default: true) - Show character references such as `&copy;` as the character
 
 **Static methods:**
