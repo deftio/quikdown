@@ -61,12 +61,13 @@ describe('placeholder restore time is linear in the number of placeholders', () 
         return Date.now() - t;
     };
     test.each([
-        ['fences', '```\nc\n```\n'.repeat(20000), {}],
-        ['display math blocks', '$$\nx\n$$\n'.repeat(20000), { display_math: true }],
-        ['inline code', '`a` '.repeat(20000), {}],
-        ['backslash escapes', '\\* '.repeat(40000), {}],
+        ['fences', '```\nc\n```\n'.repeat(40000), {}],
+        ['display math blocks', '$$\nx\n$$\n'.repeat(40000), { display_math: true }],
+        ['inline code', '`a` '.repeat(40000), {}],
+        ['backslash escapes', '\\* '.repeat(80000), {}],
     ])('%s', (_, md, opts) => {
-        // 10-40 ms in one pass; v1.3.7's replace per placeholder took 1.3-1.5 s here
-        expect(time(md, opts)).toBeLessThan(400);
+        // 20-80 ms in one pass (a few times that under coverage and parallel
+        // test workers); v1.3.7's replace per placeholder took 5-6 s here
+        expect(time(md, opts)).toBeLessThan(1500);
     });
 });

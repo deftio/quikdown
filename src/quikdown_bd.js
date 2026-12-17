@@ -57,15 +57,20 @@ function fencedBlock(fence, lang, content) {
 }
 
 /**
- * The indent of an indented code block that opens the document, or ''.
- * Only an element counts as the start; blank text before it does not.
+ * When the document opens with an indented code block: its indent plus
+ * the leading spaces of the code's first line, the whitespace that starts
+ * the markdown. Otherwise ''. Only an element counts as the start; blank
+ * text before it does not.
  */
 function leadingCodeIndent(container) {
     let first = container.firstChild;
     while (first && first.nodeType === 3 && !first.textContent.trim()) first = first.nextSibling;
     if (!first || first.nodeType !== 1 || first.tagName !== 'PRE') return '';
     const fence = first.getAttribute('data-qd-fence') || first.getAttribute('data-qd') || '';
-    return fence && !fence.trim() ? fence : '';
+    if (!fence || fence.trim()) return '';
+    // The block as fencedBlock writes it; the trim took its leading whitespace
+    const block = fencedBlock(fence, '', (first.querySelector('code') || first).textContent);
+    return block.match(/^\s*/)[0];
 }
 
 /**
@@ -612,10 +617,10 @@ quikdown_bd.toMarkdown = function(htmlOrElement, options = {}) {
     // Clean up
     markdown = markdown.replace(/\n{3,}/g, '\n\n'); // Remove excessive newlines
     markdown = markdown.trim();
-    // A document that opens with an indented code block keeps the indent
-    // of its first line, which the trim above took away
-    const lead = leadingCodeIndent(container);
-    if (lead) markdown = lead + markdown;
+    // A document that opens with an indented code block gets back the
+    // start of its first line (the block indent and the code's own leading
+    // spaces), which the trim above took away
+    markdown = leadingCodeIndent(container) + markdown;
     if (marker) {
         const lines = markdown.split('\n');
         const openers = options.display_math

@@ -605,6 +605,14 @@ describe('review fixes: math at feature boundaries', () => {
         expect(html.match(/<pre/g)).toHaveLength(1);
         expect(html).toContain('printf x\ny</code></pre>');
         expect(html).not.toContain('<p>');
+        // Spaces that belong to the code's first line are kept too
+        const nested = '      nested()\n    base()';
+        const nestedBack = quikdown_bd.toMarkdown(quikdown_bd(nested));
+        expect(nestedBack).toBe(nested);
+        const code = new DOMParser().parseFromString(quikdown(nestedBack), 'text/html').querySelector('pre code');
+        expect(code.textContent).toBe('  nested()\nbase()');
+        // A first code line of only spaces (possible after a preview edit)
+        expect(quikdown_bd.toMarkdown('<pre data-qd="    "><code>  \n  x</code></pre>')).toBe('      \n      x');
         // Blank text before the first block, as in formatted HTML, is not an indent
         expect(quikdown_bd.toMarkdown('\n    <p>x</p>')).toBe('x');
         expect(quikdown_bd.toMarkdown('\n    <pre data-qd="    "><code>c</code></pre>')).toBe('    c');

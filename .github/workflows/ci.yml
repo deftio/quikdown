@@ -68,7 +68,7 @@ jobs:
       run: |
         npm run build:all
         node tools/buildAirgapZip.cjs
-        gzip -9 -k -f dist/quikdown_edit_standalone.esm.min.js dist/quikdown_edit_standalone.umd.min.js
+        # The standalone .gz files come from build:all (buildSite)
         TAG="v$(node -p 'require("./package.json").version')"
         ASSETS=(
           dist/quikdown.umd.min.js

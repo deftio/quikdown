@@ -106,9 +106,9 @@ else
 fi
 
 info "=== Verifying publish workflow will succeed ==="
-# Simulate what publish.yml's release job does: gzip + check all release assets exist.
-gzip -9 -k -f dist/quikdown_edit_standalone.esm.min.js dist/quikdown_edit_standalone.umd.min.js \
-  || die "gzip standalone bundles failed."
+# Simulate what publish.yml's release job does: check all release assets exist.
+# The standalone .gz files come from the build (buildSite), matching
+# pages/downloads.json; they are not gzipped again.
 
 RELEASE_ASSETS=(
   dist/quikdown.umd.min.js
