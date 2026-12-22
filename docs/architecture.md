@@ -35,7 +35,8 @@ Phase 3: Block Scanning + Inline Formatting + Paragraph Wrapping
     ├── HTML blocks set aside (allow_unsafe_html true or whitelist only — §HB§)
     ├── Indented code blocks (line walker)
     ├── 3a: Table detection (line walker — multi-line lookahead)
-    ├── 3b: Line scanner (headings, HR, blockquotes — single pass)
+    ├── 3b: Line scanner (headings, HR, blockquotes — single pass;
+    │        quote contents go back through 3b and 3c)
     ├── 3c: List detection (line walker — indent tracking)
     ├── 3d: Inline formatting (bold, italic, links, autolinks, images)
     └── 3e: Paragraph wrapping + lazy linefeeds
@@ -135,7 +136,13 @@ Four line-walkers then process the text:
    separator row, and renders `<table>` HTML. Invalid runs are left as text.
 2. **Line scanner** (`scanLineBlocks`) — a single pass that identifies
    headings (`#`), horizontal rules (`---`), and blockquotes (`&gt;`).
-   Each matched line is replaced with its HTML inline.
+   Each matched line is replaced with its HTML inline. A blockquote's lines
+   are built into a tree of quote levels (`renderNestedBlockquotes`). Each
+   run of text in a level goes back through the line scanner and the list
+   walker, so headings, rules and lists work inside a quote. A level that
+   holds a blank `>` line or a block element wraps its text runs in `<p>`
+   itself, so no blank line is left inside the quote for paragraph wrapping
+   to split; a level of plain text with no blank line is left bare.
 3. **List walker** (`processLists`) — tracks indentation levels to build
    nested `<ul>`/`<ol>` structures, including task-list checkboxes. The
    indent of the item that opens the outermost list is the base, indent

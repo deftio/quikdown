@@ -9,6 +9,9 @@
  * as before. Covered here through quikdown, quikdown_bd (including the
  * HTML → markdown round-trip) and the editor bundle, which inlines the
  * parser.
+ *
+ * Headings, horizontal rules and lists inside a quote go through the
+ * block parser, as they do outside one.
  */
 import quikdown from '../dist/quikdown.esm.js';
 import quikdown_bd from '../dist/quikdown_bd.esm.js';
@@ -110,6 +113,85 @@ describe('quikdown: blockquote paragraphs (#63)', () => {
     });
 });
 
+describe('quikdown: headings, rules and lists inside a blockquote', () => {
+    test('a list', () => {
+        expect(bare(quikdown('> - x\n> - y'))).toBe('<blockquote><ul><li>x</li><li>y</li></ul></blockquote>');
+        expect(bare(quikdown('> 1. one\n> 2. two'))).toBe('<blockquote><ol><li>one</li><li>two</li></ol></blockquote>');
+    });
+
+    test('a nested list', () => {
+        expect(balanced(quikdown('> - a\n>   - b\n> - c'))).toBe(true);
+        expect(bare(quikdown('> - a\n>   - b\n> - c'))).toContain('<li>b</li>');
+    });
+
+    test('a task list', () => {
+        const html = quikdown('> - [x] done\n> - [ ] todo');
+        expect(html).toContain('<input type="checkbox"');
+        expect(html).toContain(' checked disabled> done');
+    });
+
+    test('a heading, then text with no blank line', () => {
+        expect(bare(quikdown('> # Title\n> text'))).toBe('<blockquote><h1>Title</h1><p>text</p></blockquote>');
+    });
+
+    test('a heading, a paragraph and a list', () => {
+        expect(bare(quikdown('> ## h\n>\n> a\n>\n> - x\n> - y')))
+            .toBe('<blockquote><h2>h</h2><p>a</p><ul><li>x</li><li>y</li></ul></blockquote>');
+    });
+
+    test('a horizontal rule', () => {
+        expect(bare(quikdown('> a\n> ***\n> b'))).toBe('<blockquote><p>a</p><hr><p>b</p></blockquote>');
+    });
+
+    test('a list item continued on the next line', () => {
+        expect(bare(quikdown('> 1. one\n>    more\n> 2. two\n>\n> after')))
+            .toBe('<blockquote><ol><li>one more</li><li>two</li></ol><p>after</p></blockquote>');
+    });
+
+    test('a list in a nested quote', () => {
+        expect(bare(quikdown('> > - n1\n> > - n2\n>\n> top')))
+            .toBe('<blockquote><blockquote><ul><li>n1</li><li>n2</li></ul></blockquote><p>top</p></blockquote>');
+    });
+
+    test('a list in an alert', () => {
+        expect(bare(quikdown('> [!TIP]\n> - a\n> - b'))).toBe('<div><p>Tip</p><ul><li>a</li><li>b</li></ul></div>');
+    });
+
+    test('inline formatting inside a quoted list and heading', () => {
+        expect(bare(quikdown('> # **H**\n> - *x*'))).toBe('<blockquote><h1><strong>H</strong></h1><ul><li><em>x</em></li></ul></blockquote>');
+    });
+
+    test('heading ids inside a quote share the document slug counts', () => {
+        const html = quikdown('# Intro\n\n> # Intro', { heading_ids: true });
+        expect(html).toContain('id="intro"');
+        expect(html).toContain('id="intro-1"');
+    });
+
+    test('a markdown comment inside a quote produces no output', () => {
+        expect(bare(quikdown('> a\n>\n> [//]: # (note)\n>\n> b'))).toBe('<blockquote><p>a</p><p>b</p></blockquote>');
+        expect(bare(quikdown('> [//]: # (note)'))).toBe('<blockquote></blockquote>');
+    });
+
+    test('matches the AST renderer', () => {
+        for (const doc of ['> # h\n>\n> - x\n> - y', '> a\n>\n> 1. x\n> 2. y', '> a\n> ---\n> b']) {
+            expect(bare(quikdown(doc))).toBe(bare(quikdown_ast_html(doc)));
+        }
+    });
+
+    test('lazy linefeeds and inline styles', () => {
+        const doc = '> # h\n> a\n> b\n>\n> - x\n> - y';
+        expect(bare(quikdown(doc, { lazy_linefeeds: true })))
+            .toBe('<blockquote><h1>h</h1><p>a<br>b</p><ul><li>x</li><li>y</li></ul></blockquote>');
+        expect(balanced(quikdown(doc, { inline_styles: true }))).toBe(true);
+    });
+
+    test('round-trips through quikdown_bd', () => {
+        for (const doc of ['> # h\n>\n> - x\n> - y', '> a\n>\n> 1. one\n> 2. two', '> - x\n> - y']) {
+            expect(quikdown_bd.toMarkdown(quikdown_bd(doc))).toBe(doc);
+        }
+    });
+});
+
 describe('quikdown: GFM alerts with paragraphs (#63)', () => {
     test('paragraphs in an alert are wrapped', () => {
         const html = quikdown('> [!NOTE]\n> a\n>\n> b');
@@ -149,6 +231,11 @@ describe('quikdown_bd: blockquote paragraphs (#63)', () => {
     test('a nested quote between paragraphs round-trips', () => {
         const doc = '> a\n>\n> > b\n>\n> c';
         expect(quikdown_bd.toMarkdown(quikdown_bd(doc))).toBe(doc);
+    });
+
+    test('blank lines at the edges are dropped', () => {
+        expect(bare(quikdown_bd('>\n> a\n>\n> b\n>'))).toBe('<blockquote><p>a</p><p>b</p></blockquote>');
+        expect(quikdown_bd.toMarkdown(quikdown_bd('>\n> a\n>\n> b\n>'))).toBe('> a\n>\n> b');
     });
 
     test('a one-paragraph quote round-trips as before', () => {
@@ -209,5 +296,18 @@ describe('editor: blockquote paragraphs (#63)', () => {
         const panel = await preview('> [!CAUTION]\n> a\n> b\n>\n> c', { inline_styles: true, lazy_linefeeds: true });
         const ps = panel.querySelectorAll('div > p');
         expect([...ps].map(p => p.innerHTML.replace(/<br[^>]*>/g, '|'))).toEqual(['Caution', 'a|b', 'c']);
+    });
+    test('a preview edit writes the paragraphs back', async () => {
+        const panel = await preview(ISSUE_DOC + '\n\n> # h\n>\n> - x\n> - y', { mode: 'split' });
+        panel.querySelectorAll('blockquote > p')[2].textContent = 'Second paragraph, edited.';
+        ed.updateFromHTML();
+        expect(ed.getMarkdown()).toBe(ISSUE_DOC.replace('Second paragraph.', 'Second paragraph, edited.') + '\n\n> # h\n>\n> - x\n> - y');
+    });
+
+    test('headings and lists inside a quote', async () => {
+        const panel = await preview('> # h\n>\n> - x\n> - y\n\n> [!NOTE]\n> 1. a\n> 2. b');
+        const bq = panel.querySelector('blockquote');
+        expect([...bq.children].map(el => el.tagName)).toEqual(['H1', 'UL']);
+        expect(panel.querySelectorAll('.quikdown-alert ol > li').length).toBe(2);
     });
 });

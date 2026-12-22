@@ -582,6 +582,9 @@ const BASE_INLINE_PATTERNS = [
     [/`([^`\n]+)`/g, 'code']
 ];
 
+/** A line of block HTML from the block parser (heading, rule, list). */
+const BLOCK_LINE_RE = /^<\/?(?:h[1-6]|[uo]l|li|hr)\b/;
+
 /** GFM alert type labels */
 const ALERT_LABELS = {
     NOTE: 'Note', TIP: 'Tip', IMPORTANT: 'Important',
@@ -598,7 +601,7 @@ const ALERT_LABELS = {
  * the paragraph pass to split (#63).  A level with no blank line renders its
  * text bare, as before.
  */
-function renderNestedBlockquotes(items, getAttr, dataQd) {
+function renderNestedBlockquotes(items, getAttr, dataQd, blockFn) {
     // ── GFM alert detection ──
     // Check if the first item's content matches [!TYPE]
     /* istanbul ignore next -- depth is always 1 for outermost blockquote */
@@ -629,37 +632,48 @@ function renderNestedBlockquotes(items, getAttr, dataQd) {
         let a = 0, b = children.length;
         while (a < b && isBlank(children[a])) a++;
         while (b > a && isBlank(children[b - 1])) b--;
-        const kids = children.slice(a, b);
 
-        if (!kids.some(isBlank)) {
-            // Single block of text (with any nested quotes): render bare.
-            // No newline follows a nested quote: text after `</blockquote>\n`
-            // would be opened as a paragraph by the cleanup step.
-            let html = '';
-            kids.forEach((c, k) => {
-                if (typeof c === 'string') {
-                    html += c;
-                    if (k < kids.length - 1) html += '\n';
-                } else {
-                    html += renderQuote(c);
+        // Tokens: [0, text line] [1, block line] [2, nested quote] [3] break.
+        // Each run of text lines goes through the block parser, so headings,
+        // rules and lists work inside a quote.
+        const toks = [];
+        let run = [];
+        const flushRun = () => {
+            if (run.length) {
+                for (const l of blockFn(run.join('\n')).split('\n')) {
+                    toks.push([BLOCK_LINE_RE.test(l) ? 1 : 0, l]);
                 }
+            }
+            run = [];
+        };
+        for (const c of children.slice(a, b)) {
+            if (typeof c !== 'string') { flushRun(); toks.push([2, renderQuote(c)]); }
+            else if (c.trim() === '') { flushRun(); toks.push([3, '']); }
+            else run.push(c);
+        }
+        flushRun();
+
+        let html = '';
+        if (!toks.some(t => t[0] & 1)) {
+            // Plain text (with any nested quotes), no blank line: bare, as
+            // before. No newline follows a nested quote: text after
+            // `</blockquote>\n` would be opened as a paragraph by the cleanup.
+            toks.forEach((t, k) => {
+                html += t[1];
+                if (!t[0] && k < toks.length - 1) html += '\n';
             });
             return html;
         }
 
         // Several blocks: each run of text lines becomes a paragraph.
-        let html = '';
         let para = [];
-        const flush = () => {
+        for (const t of toks) {
+            if (!t[0]) { para.push(t[1]); continue; }
             if (para.length) html += `<p>${para.join('\n')}</p>`;
             para = [];
-        };
-        for (const c of kids) {
-            if (typeof c !== 'string') { flush(); html += renderQuote(c); }
-            else if (c.trim() === '') flush();
-            else para.push(c);
+            html += t[1];
         }
-        flush();
+        if (para.length) html += `<p>${para.join('\n')}</p>`;
         return html;
     };
     const renderQuote = (children) =>
@@ -1349,12 +1363,14 @@ function quikdown(markdown, options = {}) {
         .replace(new RegExp(`${PLACEHOLDER_IC}(\\d+)§`, 'g'), (_, i) => inlineCodes[i])
         .replace(new RegExp(`${PLACEHOLDER_BE}(\\d+)§`, 'g'), (_, i) => backslashEscapes[i])
         .replace(new RegExp(`${PLACEHOLDER_MA}(\\d+)§`, 'g'), (_, i) => mathSpans[i].tex);
-    html = scanLineBlocks(html, getAttr, dataQd, heading_ids, headingSlugCounts, escapeHtml, slugText);
-
     // ── Step 3: Lists ──
     // Lists need indent-level tracking across lines, so they get their
-    // own line-walker.
-    html = processLists(html, getAttr, inline_styles, bidirectional);
+    // own line-walker.  The text inside a blockquote goes through the same
+    // two steps (#63).
+    const blocks = (t) => processLists(
+        scanLineBlocks(t, getAttr, dataQd, heading_ids, headingSlugCounts, escapeHtml, slugText, blocks),
+        getAttr, inline_styles, bidirectional);
+    html = blocks(html);
 
     // Put HTML blocks back (between markers) for inline formatting, except
     // raw ones (<pre>, <script>, comments …), which stay untouched.
@@ -1722,7 +1738,7 @@ function quikdown(markdown, options = {}) {
  * @param {Function} escapeHtmlFn Escape helper for id attributes
  * @returns {string}         Text with block-level elements rendered
  */
-function scanLineBlocks(text, getAttr, dataQd, headingIds, slugCounts, escapeHtmlFn, slugText) {
+function scanLineBlocks(text, getAttr, dataQd, headingIds, slugCounts, escapeHtmlFn, slugText, blockFn) {
     const lines = text.split('\n');
     const result = [];
     let i = 0;
@@ -1788,7 +1804,7 @@ function scanLineBlocks(text, getAttr, dataQd, headingIds, slugCounts, escapeHtm
                     break;
                 }
             }
-            result.push(renderNestedBlockquotes(bqLines, getAttr, dataQd));
+            result.push(renderNestedBlockquotes(bqLines, getAttr, dataQd, blockFn));
             continue;
         }
 
