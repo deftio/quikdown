@@ -1,5 +1,35 @@
 # Release Notes
 
+## v1.3.9 (unreleased)
+
+A fix for blockquotes with more than one paragraph. No option, function or method changes.
+
+### Parser: blockquote paragraphs ([#63](https://github.com/deftio/quikdown/issues/63))
+- A blockquote whose paragraphs are separated by a blank quoted line (`>` alone) rendered unbalanced HTML: the first paragraph had no opening `<p>` and the last had no closing `</p>`. Browsers repaired it on screen; validators and EPUB builders did not.
+
+  ```markdown
+  > **Aside: Title**
+  >
+  > First paragraph.
+  ```
+
+  was `<blockquote><strong>Aside: Title</strong></p><p>First paragraph.</blockquote>` and is now `<blockquote><p><strong>Aside: Title</strong></p><p>First paragraph.</p></blockquote>`, the same structure `quikdown_ast_html` already produced.
+- Each paragraph in the quote is wrapped in `<p>`, and a nested quote between paragraphs sits between them as its own block. The same applies at every nesting level and in GFM alerts (`> [!NOTE]`).
+- A quote with no blank quoted line renders as before, its text directly inside `<blockquote>`.
+- A blank quoted line at the start or end of a quote (`> a` followed by `>`) is dropped. Before, it left a newline before `</blockquote>`, which showed as an empty line with `lazy_linefeeds`.
+
+### Round-trip
+- `quikdown_bd.toMarkdown()` writes the paragraphs back separated by a bare `>` line, so the document from the issue comes back as written. Before, the first two paragraphs were joined into one line. A blank quoted line is now written as `>` rather than `> ` with a trailing space.
+
+### Known limits
+- Inside a blockquote the core parser does not render headings (`> # h` stays text), and a list (`> - x`) still produces unbalanced HTML. Both were already the case and are not changed by this fix; `quikdown_ast_html` renders both.
+
+### Checks
+- New tests: `tests/quikdown_blockquote_paragraphs.test.js` (the input from the issue, lazy linefeeds and inline styles, nested quotes, alerts, blank lines at the edges, balanced output, agreement with `quikdown_ast_html`, the `quikdown_bd` round-trip, and the editor preview).
+
+### Credits
+- Diagnosis, fix and tests for #63 by Claude Code (Anthropic).
+
 ## v1.3.8
 
 Three additions from host apps that embed the editor. Everything new is opt-in. No existing option, function or method changes. A few fixes change output for documents that were rendered wrongly before: the stray line before footnotes and the indented code fixes, described below.

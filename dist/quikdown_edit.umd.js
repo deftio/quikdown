@@ -1,6 +1,6 @@
 /**
  * Quikdown Editor - Drop-in Markdown Parser
- * @version 1.3.8
+ * @version 1.3.9
  * @license BSD-2-Clause
  * @copyright DeftIO 2025
  */
@@ -348,7 +348,7 @@
     // ────────────────────────────────────────────────────────────────────
 
     /** Build-time version stamp (injected by tools/updateVersion) */
-    const quikdownVersion = '1.3.8';
+    const quikdownVersion = '1.3.9';
 
     /** CSS class prefix used for all generated elements */
     const CLASS_PREFIX = 'quikdown-';
@@ -592,7 +592,16 @@
         WARNING: 'Warning', CAUTION: 'Caution'
     };
 
-    /** Render nested blockquotes from a run of parsed lines. */
+    /**
+     * Render nested blockquotes from a run of parsed lines.
+     *
+     * The lines are first built into a tree: each blockquote level holds its
+     * text lines and its nested blockquotes, in order.  A level whose content is
+     * split by a blank quoted line (`>` alone) holds several paragraphs; each is
+     * wrapped in its own <p> here, so no blank line is left inside the quote for
+     * the paragraph pass to split (#63).  A level with no blank line renders its
+     * text bare, as before.
+     */
     function renderNestedBlockquotes(items, getAttr, dataQd) {
         // ── GFM alert detection ──
         // Check if the first item's content matches [!TYPE]
@@ -601,63 +610,82 @@
             ? items[0].content.trim().match(/^\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]\s*$/i)
             : null;
 
-        let html = '';
-        const stack = [];
-        const useInlineStyles = getAttr('blockquote').includes('style=');
-
-        for (let idx = 0; idx < items.length; idx++) {
+        // ── Build the tree ──
+        // Leaving a deeper level and entering it again starts a new nested quote.
+        const root = [];
+        const stack = [root];
+        for (let idx = alertMatch ? 1 : 0; idx < items.length; idx++) {
             const { depth, content } = items[idx];
             /* istanbul ignore next -- depth is always >= 1 from parseBlockquoteLine gate */
             if (depth <= 0) continue;
-
-            // Skip the [!TYPE] marker line — we'll render it as a title
-            if (alertMatch && idx === 0) {
-                const alertType = alertMatch[1].toUpperCase();
-                const typeLower = alertType.toLowerCase();
-                if (useInlineStyles) {
-                    const baseStyle = QUIKDOWN_STYLES['alert'];
-                    const typeStyle = QUIKDOWN_STYLES['alert-' + typeLower];
-                    /* istanbul ignore next -- typeStyle is always defined for valid alert types */
-                    const merged = typeStyle ? `${baseStyle};${typeStyle}` : baseStyle;
-                    html += `<div style="${merged}"${dataQd('>')}>`;
-                } else {
-                    html += `<div class="${CLASS_PREFIX}alert ${CLASS_PREFIX}alert-${typeLower}"${dataQd('>')}>`;
-                }
-                // Title
-                const label = ALERT_LABELS[alertType];
-                if (useInlineStyles) {
-                    html += `<p style="${QUIKDOWN_STYLES['alert-title']}">${label}</p>`;
-                } else {
-                    html += `<p class="${CLASS_PREFIX}alert-title">${label}</p>`;
-                }
-                stack.push('alert');
-                continue;
-            }
-
-            while (stack.length > depth) {
-                const tag = stack.pop();
-                /* istanbul ignore next -- alert closing uses </div>, blockquote uses </blockquote> */
-                html += tag === 'alert' ? '</div>' : '</blockquote>';
-            }
+            while (stack.length > depth) stack.pop();
             while (stack.length < depth) {
-                /* istanbul ignore next -- defensive: alert div already opened at depth 0 */
-                if (stack.length === 0 && alertMatch) {
-                    stack.push('alert');
-                } else {
-                    html += `<blockquote${getAttr('blockquote')}${dataQd('>')}>`;
-                    stack.push('blockquote');
-                }
+                const child = [];
+                stack[stack.length - 1].push(child);
+                stack.push(child);
             }
-            html += content;
-            if (idx < items.length - 1) html += '\n';
+            stack[stack.length - 1].push(content);
         }
 
-        while (stack.length > 0) {
-            const tag = stack.pop();
-            html += tag === 'alert' ? '</div>' : '</blockquote>';
-        }
+        const isBlank = (c) => typeof c === 'string' && c.trim() === '';
+        const renderLevel = (children) => {
+            // Blank lines at the start or end of a level carry no meaning.
+            let a = 0, b = children.length;
+            while (a < b && isBlank(children[a])) a++;
+            while (b > a && isBlank(children[b - 1])) b--;
+            const kids = children.slice(a, b);
 
-        return html.trimEnd();
+            if (!kids.some(isBlank)) {
+                // Single block of text (with any nested quotes): render bare.
+                // No newline follows a nested quote: text after `</blockquote>\n`
+                // would be opened as a paragraph by the cleanup step.
+                let html = '';
+                kids.forEach((c, k) => {
+                    if (typeof c === 'string') {
+                        html += c;
+                        if (k < kids.length - 1) html += '\n';
+                    } else {
+                        html += renderQuote(c);
+                    }
+                });
+                return html;
+            }
+
+            // Several blocks: each run of text lines becomes a paragraph.
+            let html = '';
+            let para = [];
+            const flush = () => {
+                if (para.length) html += `<p>${para.join('\n')}</p>`;
+                para = [];
+            };
+            for (const c of kids) {
+                if (typeof c !== 'string') { flush(); html += renderQuote(c); }
+                else if (c.trim() === '') flush();
+                else para.push(c);
+            }
+            flush();
+            return html;
+        };
+        const renderQuote = (children) =>
+            `<blockquote${getAttr('blockquote')}${dataQd('>')}>${renderLevel(children).trimEnd()}</blockquote>`;
+
+        if (!alertMatch) return renderQuote(root);
+
+        // ── GFM alert: the [!TYPE] line becomes a title ──
+        const alertType = alertMatch[1].toUpperCase();
+        const typeLower = alertType.toLowerCase();
+        const label = ALERT_LABELS[alertType];
+        let html;
+        if (getAttr('blockquote').includes('style=')) {
+            const baseStyle = QUIKDOWN_STYLES['alert'];
+            const typeStyle = QUIKDOWN_STYLES['alert-' + typeLower];
+            /* istanbul ignore next -- typeStyle is always defined for valid alert types */
+            const merged = typeStyle ? `${baseStyle};${typeStyle}` : baseStyle;
+            html = `<div style="${merged}"${dataQd('>')}><p style="${QUIKDOWN_STYLES['alert-title']}">${label}</p>`;
+        } else {
+            html = `<div class="${CLASS_PREFIX}alert ${CLASS_PREFIX}alert-${typeLower}"${dataQd('>')}><p class="${CLASS_PREFIX}alert-title">${label}</p>`;
+        }
+        return html + renderLevel(root).trimEnd() + '</div>';
     }
 
     /** True when a line is part of a 4-space (or tab) indented code block. */
@@ -2438,7 +2466,8 @@
                 case 'blockquote':
                     const quoteMarker = dataQd || '>';
                     const lines = childContent.trim().split('\n');
-                    return lines.map(line => `${quoteMarker} ${line}`).join('\n') + '\n\n';
+                    // A blank line between paragraphs is written as a bare marker.
+                    return lines.map(line => line.trim() ? `${quoteMarker} ${line}` : quoteMarker).join('\n') + '\n\n';
                     
                 case 'hr':
                     const hrMarker = dataQd || '---';
@@ -5074,7 +5103,7 @@
 
 
     /** Build-time version stamp (injected by rollup replaceVersion plugin) */
-    const quikdownEditorVersion = '1.3.8';
+    const quikdownEditorVersion = '1.3.9';
 
     // Private-use characters that mark a selection's two ends while it is
     // carried between the rendered pane and the markdown source.

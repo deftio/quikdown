@@ -292,7 +292,8 @@ quikdown_bd.toMarkdown = function(htmlOrElement, options = {}) {
             case 'blockquote':
                 const quoteMarker = dataQd || '>';
                 const lines = childContent.trim().split('\n');
-                return lines.map(line => `${quoteMarker} ${line}`).join('\n') + '\n\n';
+                // A blank line between paragraphs is written as a bare marker.
+                return lines.map(line => line.trim() ? `${quoteMarker} ${line}` : quoteMarker).join('\n') + '\n\n';
                 
             case 'hr':
                 const hrMarker = dataQd || '---';
