@@ -187,21 +187,21 @@
   },
   {
     "file": "quikdown_edit_standalone.esm.min.js",
-    "size": 10687076,
+    "size": 10687662,
     "format": "ESM",
     "minified": true,
-    "sri": "sha384-r/WRquvtJ0y55vWJb5o3ylI5FXcP8UBtijnebphBxjRYcojie22txAPeW9ynwATQ",
+    "sri": "sha384-zgvDrzp+XlBSQFTilea/8He8s970hi10giKEVB7mA1N5lnoSSORcrmFU91vVWaEP",
     "gzFile": "quikdown_edit_standalone.esm.min.js.gz",
-    "gzSize": 2997253
+    "gzSize": 2997513
   },
   {
     "file": "quikdown_edit_standalone.umd.min.js",
-    "size": 10688741,
+    "size": 10689327,
     "format": "UMD",
     "minified": true,
-    "sri": "sha384-ObPZxW/ouJbCMKLQPHxNA42aE3tRDN3TlghiMa33yxkExZLdVLTd5PuYDvJ/zAwL",
+    "sri": "sha384-1PM8EJ7vmKNCffguysOJRHhWZU1zTAoa51nYdzodpAbDdZaRI/m8EmG9l+T+r4GD",
     "gzFile": "quikdown_edit_standalone.umd.min.js.gz",
-    "gzSize": 2997637
+    "gzSize": 2997916
   },
   {
     "file": "quikdown_json.d.ts",

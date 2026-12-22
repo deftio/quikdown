@@ -1,6 +1,6 @@
 # Release Notes
 
-## v1.3.9 (unreleased)
+## v1.3.9
 
 Fixes for blockquotes: several paragraphs, and headings, rules and lists inside a quote. No option, function or method changes. Quotes that hold a heading, a rule or a list render differently from v1.3.8, as described below.
 
