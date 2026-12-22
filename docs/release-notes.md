@@ -1,5 +1,44 @@
 # Release Notes
 
+## v1.3.9
+
+Fixes for blockquotes: several paragraphs, and headings, rules and lists inside a quote. No option, function or method changes. Quotes that hold a heading, a rule or a list render differently from v1.3.8, as described below.
+
+`quikdown.esm.min.js` grows by 551 bytes minified (23,631 → 24,182) and 263 bytes gzipped (9,112 → 9,375).
+
+### Parser: blockquote paragraphs ([#63](https://github.com/deftio/quikdown/issues/63))
+- A blockquote whose paragraphs are separated by a blank quoted line (`>` alone) rendered unbalanced HTML: the first paragraph had no opening `<p>` and the last had no closing `</p>`. Browsers repaired it on screen; validators and EPUB builders did not.
+
+  ```markdown
+  > **Aside: Title**
+  >
+  > First paragraph.
+  ```
+
+  was `<blockquote><strong>Aside: Title</strong></p><p>First paragraph.</blockquote>` and is now `<blockquote><p><strong>Aside: Title</strong></p><p>First paragraph.</p></blockquote>`, the same structure `quikdown_ast_html` already produced.
+- Each paragraph in the quote is wrapped in `<p>`, and a nested quote between paragraphs sits between them as its own block. The same applies at every nesting level and in GFM alerts (`> [!NOTE]`).
+- A quote with no blank quoted line renders as before, its text directly inside `<blockquote>`.
+- A blank quoted line at the start or end of a quote (`> a` followed by `>`) is dropped. Before, it left a newline before `</blockquote>`, which showed as an empty line with `lazy_linefeeds`.
+
+### Round-trip
+- `quikdown_bd.toMarkdown()` writes the paragraphs back separated by a bare `>` line, so the document from the issue comes back as written. Before, the first two paragraphs were joined into one line. A blank quoted line is now written as `>` rather than `> ` with a trailing space.
+
+### Parser: headings, rules and lists inside a blockquote
+- The text inside a quote now goes through the same heading, horizontal rule and list steps as the rest of the document. `> - x` followed by `> - y` was `<blockquote>- x<ul><li>y</blockquote></li></ul>` (unbalanced, with the first item left as text) and is now `<blockquote><ul><li>x</li><li>y</li></ul></blockquote>`.
+- `> # Title` was the text `# Title` and is now an `<h1>` inside the quote; `> ---` is now an `<hr>`. This changes the output of documents that relied on the old rendering. It matches CommonMark and `quikdown_ast_html`.
+- When a quote holds a heading, rule or list, its text is wrapped in `<p>` as for several paragraphs: `> # Title` followed by `> text` gives `<blockquote><h1>Title</h1><p>text</p></blockquote>`.
+- Ordered, nested and task lists work as outside a quote, in nested quotes and in GFM alerts. With `heading_ids`, a heading in a quote gets an id from the same counter as the rest of the document.
+- `quikdown_bd.toMarkdown()` writes them back inside the quote (`> # h`, `> - x`).
+
+### Known limits
+- A ```` ``` ```` or `~~~` code fence inside a blockquote still stays text, as before. A `$$` math block inside a quote works (v1.3.8).
+
+### Checks
+- New tests: `tests/quikdown_blockquote_paragraphs.test.js` (the input from the issue, editor preview edits written back, lazy linefeeds and inline styles, nested quotes, alerts, blank lines at the edges, headings, rules and lists inside quotes, heading ids, balanced output, agreement with `quikdown_ast_html`, the `quikdown_bd` round-trip, and the editor preview).
+
+### Credits
+- Diagnosis, fixes, tests and doc updates for #63 and for headings, rules and lists in blockquotes by Claude Code (Anthropic).
+
 ## v1.3.8
 
 Three additions from host apps that embed the editor. Everything new is opt-in. No existing option, function or method changes. A few fixes change output for documents that were rendered wrongly before: the stray line before footnotes and the indented code fixes, described below.

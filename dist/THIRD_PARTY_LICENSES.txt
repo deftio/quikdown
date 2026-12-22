@@ -1,4 +1,4 @@
-Third-party software in quikdown_edit_standalone v1.3.8
+Third-party software in quikdown_edit_standalone v1.3.9
 
 quikdown itself is licensed under the BSD 2-Clause License (see LICENSE.txt
 in the quikdown repository). The standalone editor bundle also contains the

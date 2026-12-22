@@ -89,7 +89,7 @@ All standard Markdown elements are supported for bidirectional conversion:
 - **Links & Images**: With title attributes
 - **Code Blocks**: Fenced with ``` or ~~~, with language specification
 - **Tables**: With alignment support
-- **Blockquotes**: Single and nested
+- **Blockquotes**: Single and nested, with several paragraphs (a blank quoted line is written as `>`), and with headings, rules and lists inside (v1.3.9+)
 - **Horizontal Rules**: ---
 - **Reference links and footnotes**: with `reference_links` / `footnotes`; definitions are written back at the end
 - **Math**: `$…$` spans with `inline_math` and `$$` blocks with `display_math` (v1.3.8+), written back with their dollars
