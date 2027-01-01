@@ -331,7 +331,7 @@
     "mathjax-full": "^3.2.2",
     "mermaid": "^12.4.1",
     "playwright": "^1.65.2",
-    "rollup": "^4.70.0",
+    "rollup": "^5.0.2",
     "rollup-plugin-css-only": "^4.5.5",
     "rollup-plugin-polyfill-node": "^0.13.0",
     "rollup-plugin-postcss": "^4.0.2",
