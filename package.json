@@ -329,7 +329,7 @@
     "jsdom": "^26.1.0",
     "leaflet": "^1.9.4",
     "mathjax-full": "^3.2.2",
-    "mermaid": "^12.4.1",
+    "mermaid": "^13.0.0",
     "playwright": "^1.65.2",
     "rollup": "^4.70.0",
     "rollup-plugin-css-only": "^4.5.5",
